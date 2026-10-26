@@ -1,20 +1,25 @@
 import Foundation
 
-/// The complete setup of a Scarlett 6i6 Gen 1.
+/// The complete setup of a 1st-generation Scarlett.
 ///
 /// The device cannot report its routing or mixer state (reads return defaults), so this
 /// struct is the source of truth. `requests()` produces every write needed to put the
 /// device into this state; `requests(changedFrom:)` only the ones that differ.
-public struct ScarlettState: Codable, Equatable, Sendable {
-    public static let outputCount = 6       // Line 1–4, S/PDIF L/R
-    public static let captureCount = 6
-    public static let mixerInputCount = 18
-    public static let mixCount = Source.mixCount
+public struct ScarlettState: Equatable, Sendable {
     public static let gainRange: ClosedRange<Double> = -128...6
+    public static let dimAmount = 20.0
+    public static let mixerInputCount = DeviceModel.mixerInputCount
+    public static let linkPairCount = mixerInputCount / 2
 
     public enum ClockSource: String, Codable, Sendable {
-        case `internal`, spdif
-        var wireValue: UInt8 { self == .internal ? 1 : 2 }
+        case `internal`, spdif, adat
+        var wireValue: UInt8 {
+            switch self {
+            case .internal: 1
+            case .spdif: 2
+            case .adat: 3
+            }
+        }
     }
 
     public struct Output: Codable, Equatable, Sendable {
@@ -29,25 +34,9 @@ public struct ScarlettState: Codable, Equatable, Sendable {
         }
     }
 
-    public struct Inputs: Codable, Equatable, Sendable {
-        public enum Impedance: String, Codable, Sendable { case line, hiZ }
-        public enum Level: String, Codable, Sendable { case lo, hi }
-
-        public var impedance: [Impedance]  // inputs 1–2
-        public var pad: [Bool]             // inputs 1–2, true = -10 dB
-        public var gain: [Level]           // inputs 3–4
-
-        public init(impedance: [Impedance] = [.line, .line], pad: [Bool] = [false, false],
-                    gain: [Level] = [.lo, .lo]) {
-            self.impedance = impedance
-            self.pad = pad
-            self.gain = gain
-        }
-    }
-
     public struct Mixer: Codable, Equatable, Sendable {
         public var inputs: [Source]   // 18 mixer input slots
-        public var gains: [[Double]]  // [input][mix A–H], dB, -128 = silent
+        public var gains: [[Double]]  // [input][mono bus], dB, -128 = silent
 
         public init(inputs: [Source], gains: [[Double]]) {
             self.inputs = inputs
@@ -55,46 +44,86 @@ public struct ScarlettState: Codable, Equatable, Sendable {
         }
     }
 
+    /// MixControl's monitor section: a software level, dim and mutes applied to a chosen set
+    /// of analog outputs, optionally handed to the front-panel knob.
+    public struct Monitor: Codable, Equatable, Sendable {
+        public var outputs: [Int]     // output indices that follow the monitor controls
+        public var level: Double      // dB
+        public var dim: Bool
+        public var mute: Bool
+        public var muteLeft: Bool
+        public var muteRight: Bool
+        /// Front-panel knob controls `outputs` (CS_MEM 0x000a mask). nil leaves the device's
+        /// setting alone; the write is untested.
+        public var knobControl: Bool?
+
+        public init(outputs: [Int] = [0, 1], level: Double = 0, dim: Bool = false, mute: Bool = false,
+                    muteLeft: Bool = false, muteRight: Bool = false, knobControl: Bool? = nil) {
+            self.outputs = outputs
+            self.level = level
+            self.dim = dim
+            self.mute = mute
+            self.muteLeft = muteLeft
+            self.muteRight = muteRight
+            self.knobControl = knobControl
+        }
+    }
+
+    public var model: DeviceModel.ID
     public var clock: ClockSource
-    /// Outputs whose level follows the front-panel monitor knob (MixControl "monset").
-    /// `nil` leaves the device's setting alone: the write is untested on this unit, and a
-    /// related memory read hangs it.
-    public var knobOutputs: [Bool]?
     public var masterVolume: Double
     public var masterMute: Bool
     public var outputs: [Output]
     public var capture: [Source]
     public var mixer: Mixer
-    public var inputs: Inputs
+    /// One flag per `device.switches` entry.
+    public var switches: [Bool]
+    /// Stereo mix design that `mixer.gains` is derived from (see `applyStereoMixes`).
+    public var stereoMixes: [StereoMix]?
+    /// Mixer slot pairs (1+2, 3+4, ...) treated as one stereo channel in every mix.
+    public var linkedPairs: [Bool]
+    public var monitor: Monitor
 
-    public init(clock: ClockSource, knobOutputs: [Bool]?, masterVolume: Double, masterMute: Bool,
-                outputs: [Output], capture: [Source], mixer: Mixer, inputs: Inputs) {
-        self.clock = clock
-        self.knobOutputs = knobOutputs
-        self.masterVolume = masterVolume
-        self.masterMute = masterMute
-        self.outputs = outputs
-        self.capture = capture
-        self.mixer = mixer
-        self.inputs = inputs
-    }
+    public var device: DeviceModel { .model(model) }
 
-    /// Straight-through routing: computer playback 1–6 to the outputs, hardware inputs to
-    /// the computer, mixer inputs as in Linux `matrix_mux_init`, every mixer gain silent.
-    /// The monitor knob assignment is left as the device has it.
-    public static var `default`: ScarlettState {
-        ScarlettState(
+    /// Straight-through routing: playback to the outputs, hardware inputs to the computer,
+    /// mixer inputs as Linux `matrix_mux_init`, stereo sources linked, every mix silent.
+    public static func defaultState(for device: DeviceModel) -> ScarlettState {
+        let mixerInputs = device.defaultMixerInputs
+        var s = ScarlettState(
+            model: device.id,
             clock: .internal,
-            knobOutputs: nil,
             masterVolume: 0,
             masterMute: false,
-            outputs: (1...outputCount).map { Output(source: .pcm($0)) },
-            capture: (1...4).map(Source.analog) + (1...2).map(Source.spdif),
-            mixer: Mixer(
-                inputs: (1...4).map(Source.analog) + (1...2).map(Source.spdif) + (1...12).map(Source.pcm),
-                gains: Array(repeating: Array(repeating: gainRange.lowerBound, count: mixCount),
-                             count: mixerInputCount)),
-            inputs: Inputs())
+            outputs: (0..<device.outputCount).map {
+                Output(source: $0 < device.pcmCount ? .pcm($0 + 1) : .off)
+            },
+            capture: device.defaultCapture,
+            mixer: Mixer(inputs: mixerInputs,
+                         gains: Array(repeating: Array(repeating: gainRange.lowerBound, count: device.mixCount),
+                                      count: mixerInputCount)),
+            switches: Array(repeating: false, count: device.switches.count),
+            stereoMixes: defaultStereoMixes(for: mixerInputs, count: device.stereoMixCount),
+            linkedPairs: defaultLinks(for: mixerInputs),
+            monitor: Monitor())
+        for p in s.linkedPairs.indices where s.linkedPairs[p] { s.centreBalance(p) }
+        s.applyStereoMixes()
+        return s
+    }
+
+    /// The 6i6 default, the model this project was built and tested on.
+    public static var `default`: ScarlettState { defaultState(for: .s6i6) }
+
+    /// Pairs whose slots hold the two halves of a stereo source (Playback 1+2, S/PDIF L+R).
+    static func defaultLinks(for inputs: [Source]) -> [Bool] {
+        (0..<linkPairCount).map { p in
+            switch (inputs[2 * p], inputs[2 * p + 1]) {
+            case (.pcm(let a), .pcm(let b)), (.spdif(let a), .spdif(let b)), (.adat(let a), .adat(let b)):
+                a % 2 == 1 && b == a + 1
+            default:
+                false
+            }
+        }
     }
 
     // MARK: Validation
@@ -103,17 +132,20 @@ public struct ScarlettState: Codable, Equatable, Sendable {
         case count(String, expected: Int, got: Int)
         case source(String, Source)
         case range(String, Double)
+        case output(String, Int)
 
         public var description: String {
             switch self {
-            case .count(let f, let e, let g): return "\(f): expected \(e) entries, got \(g)"
-            case .source(let f, let s): return "\(f): source \(s.name) not allowed here"
-            case .range(let f, let v): return "\(f): \(v) dB outside -128...6"
+            case .count(let f, let e, let g): "\(f): expected \(e) entries, got \(g)"
+            case .source(let f, let s): "\(f): source \(s.name) not available here"
+            case .range(let f, let v): "\(f): \(v) dB outside -128...6"
+            case .output(let f, let i): "\(f): output \(i) cannot follow the monitor controls"
             }
         }
     }
 
     public func validate() throws {
+        let d = device
         func count(_ field: String, _ n: Int, _ expected: Int) throws {
             if n != expected { throw ValidationError.count(field, expected: expected, got: n) }
         }
@@ -121,25 +153,37 @@ public struct ScarlettState: Codable, Equatable, Sendable {
             if !Self.gainRange.contains(v) { throw ValidationError.range(field, v) }
         }
 
-        try count("outputs", outputs.count, Self.outputCount)
-        if let knobOutputs { try count("knobOutputs", knobOutputs.count, Self.outputCount) }
-        try count("capture", capture.count, Self.captureCount)
+        try count("outputs", outputs.count, d.outputCount)
+        try count("capture", capture.count, d.captureCount)
         try count("mixer.inputs", mixer.inputs.count, Self.mixerInputCount)
         try count("mixer.gains", mixer.gains.count, Self.mixerInputCount)
-        try count("inputs.impedance", inputs.impedance.count, 2)
-        try count("inputs.pad", inputs.pad.count, 2)
-        try count("inputs.gain", inputs.gain.count, 2)
+        try count("switches", switches.count, d.switches.count)
+        try count("linkedPairs", linkedPairs.count, Self.linkPairCount)
+        if let stereoMixes {
+            try count("stereoMixes", stereoMixes.count, d.stereoMixCount)
+            for (k, mix) in stereoMixes.enumerated() {
+                try count("stereoMixes[\(k)].channels", mix.channels.count, Self.mixerInputCount)
+            }
+        }
 
         try gain("masterVolume", masterVolume)
+        try gain("monitor.level", monitor.level)
         for (i, o) in outputs.enumerated() {
             try gain("outputs[\(i)].volume", o.volume)
+            if !d.isValid(o.source) { throw ValidationError.source("outputs[\(i)]", o.source) }
+        }
+        for (i, s) in capture.enumerated() where !d.isValid(s) {
+            throw ValidationError.source("capture[\(i)]", s)
         }
         for (i, row) in mixer.gains.enumerated() {
-            try count("mixer.gains[\(i)]", row.count, Self.mixCount)
+            try count("mixer.gains[\(i)]", row.count, d.mixCount)
             for (m, g) in row.enumerated() { try gain("mixer.gains[\(i)][\(m)]", g) }
         }
-        for (i, s) in mixer.inputs.enumerated() where !s.isValidMixerInput {
+        for (i, s) in mixer.inputs.enumerated() where !d.mixerInputSources.contains(s) {
             throw ValidationError.source("mixer.inputs[\(i)]", s)
+        }
+        for i in monitor.outputs where !d.analogOutputs.contains(i) {
+            throw ValidationError.output("monitor.outputs", i)
         }
     }
 
@@ -148,48 +192,56 @@ public struct ScarlettState: Codable, Equatable, Sendable {
     /// Every write needed to put the device into this state, in a fixed order.
     public func requests() throws -> [Request] {
         try validate()
+        let d = device
         var r: [Request] = []
+        var derived = self
+        derived.applyStereoMixes()
 
         // Monitor knob assignment: bitmask of outputs, CS_MEM wValue 0x000a on the mixer unit,
         // 4 bytes (MixControl setMonitorGainSet).
-        if let knobOutputs {
-            let knobMask = knobOutputs.enumerated().reduce(UInt32(0)) { $1.element ? $0 | 1 << $1.offset : $0 }
+        if let knob = monitor.knobControl {
+            let mask = knob ? monitor.outputs.reduce(UInt32(0)) { $0 | 1 << $1 } : 0
             r.append(Request(kind: .mem, unit: Unit.mixer, control: 0x00, channel: 0x0a,
-                             data: (0..<4).map { UInt8(truncatingIfNeeded: knobMask >> (8 * $0)) }))
+                             data: (0..<4).map { UInt8(truncatingIfNeeded: mask >> (8 * $0)) }))
         }
 
-        // Outputs: mute switch writes 1 = muted (Linux inverts the ALSA switch).
-        // Output n uses channel n+1 on the gain unit; channel 0 is the master.
+        // Outputs: mute switch writes 1 = muted. Output n uses channel n+1 on the gain unit;
+        // channel 0 is the master. Outputs on the monitor take its level, dim and mutes.
         r.append(.s16(unit: Unit.outputGain, control: 0x01, channel: 0, masterMute ? 1 : 0))
         r.append(.s16(unit: Unit.outputGain, control: 0x02, channel: 0, Self.wire(dB: masterVolume)))
         for (i, o) in outputs.enumerated() {
+            var volume = o.volume
+            var mute = o.mute
+            if monitor.outputs.contains(i) {
+                volume = monitor.level - (monitor.dim ? Self.dimAmount : 0)
+                mute = mute || monitor.mute || (i % 2 == 0 ? monitor.muteLeft : monitor.muteRight)
+            }
             let ch = UInt8(i + 1)
-            r.append(.s16(unit: Unit.outputGain, control: 0x01, channel: ch, o.mute ? 1 : 0))
-            r.append(.s16(unit: Unit.outputGain, control: 0x02, channel: ch, Self.wire(dB: o.volume)))
-            r.append(.s16(unit: Unit.outputSource, control: 0x00, channel: UInt8(i), o.source.wireValue))
+            r.append(.s16(unit: Unit.outputGain, control: 0x01, channel: ch, mute ? 1 : 0))
+            r.append(.s16(unit: Unit.outputGain, control: 0x02, channel: ch, Self.wire(dB: volume)))
+            r.append(.s16(unit: Unit.outputSource, control: 0x00, channel: UInt8(i), d.wireValue(o.source)))
         }
 
         for (i, s) in capture.enumerated() {
-            r.append(.s16(unit: Unit.captureSource, control: 0x00, channel: UInt8(i), s.wireValue))
+            r.append(.s16(unit: Unit.captureSource, control: 0x00, channel: UInt8(i), d.wireValue(s)))
         }
 
         for (i, s) in mixer.inputs.enumerated() {
-            r.append(.s16(unit: Unit.matrixInput, control: 0x06, channel: UInt8(i), s.wireValue))
-            // MixControl uses control 0x01 here; Linux's untested 6i6 table uses 0x00.
-            for (m, g) in mixer.gains[i].enumerated() {
+            r.append(.s16(unit: Unit.matrixInput, control: 0x06, channel: UInt8(i), d.wireValue(s)))
+            // MixControl uses control 0x01 here; Linux's 6i6 table uses 0x00. Confirmed on a 6i6.
+            for (m, g) in derived.mixer.gains[i].enumerated() {
                 r.append(.s16(unit: Unit.mixer, control: 0x01, channel: UInt8(i << 3 | m),
                               Self.wire(dB: g)))
             }
         }
 
-        for (i, z) in inputs.impedance.enumerated() {
-            r.append(.s16(unit: Unit.inputSwitches, control: 0x09, channel: UInt8(i + 1), z == .hiZ ? 1 : 0))
-        }
-        for (i, p) in inputs.pad.enumerated() {
-            r.append(.s16(unit: Unit.inputSwitches, control: 0x0b, channel: UInt8(i + 1), p ? 1 : 0))
-        }
-        for (i, g) in inputs.gain.enumerated() {
-            r.append(.s16(unit: Unit.inputSwitches, control: 0x08, channel: UInt8(i + 3), g == .hi ? 1 : 0))
+        for (sw, on) in zip(d.switches, switches) {
+            let control: UInt8 = switch sw {
+            case .instrument: 0x09
+            case .pad: 0x0b
+            case .highGain: 0x08
+            }
+            r.append(.s16(unit: Unit.inputSwitches, control: control, channel: UInt8(sw.input), on ? 1 : 0))
         }
 
         r.append(Request(unit: Unit.clockSource, control: 0x01, channel: 0, data: [clock.wireValue]))
@@ -211,5 +263,43 @@ public struct ScarlettState: Codable, Equatable, Sendable {
     private struct Key: Hashable {
         let kind: UInt8, unit: UInt8, wValue: UInt16
         init(_ r: Request) { kind = r.kind.rawValue; unit = r.unit; wValue = r.wValue }
+    }
+}
+
+// MARK: Coding
+
+extension ScarlettState: Codable {
+    enum CodingKeys: String, CodingKey {
+        case model, clock, masterVolume, masterMute, outputs, capture, mixer, switches
+        case stereoMixes, linkedPairs, monitor
+    }
+
+    /// Fields added after the first presets fall back to defaults, so older files still load.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let model = try c.decodeIfPresent(DeviceModel.ID.self, forKey: .model) ?? .s6i6
+        let device = DeviceModel.model(model)
+        self.model = model
+        clock = try c.decode(ClockSource.self, forKey: .clock)
+        masterVolume = try c.decode(Double.self, forKey: .masterVolume)
+        masterMute = try c.decode(Bool.self, forKey: .masterMute)
+        outputs = try c.decode([Output].self, forKey: .outputs)
+        capture = try c.decode([Source].self, forKey: .capture)
+        mixer = try c.decode(Mixer.self, forKey: .mixer)
+        switches = try c.decodeIfPresent([Bool].self, forKey: .switches)
+            ?? Array(repeating: false, count: device.switches.count)
+        stereoMixes = try c.decodeIfPresent([StereoMix].self, forKey: .stereoMixes)
+        monitor = try c.decodeIfPresent(Monitor.self, forKey: .monitor) ?? Monitor()
+        linkedPairs = try c.decodeIfPresent([Bool].self, forKey: .linkedPairs)
+            ?? Self.defaultLinks(for: mixer.inputs)
+        // A linked pair still carrying the unlinked stereo pans (-1 / +1) was linked before
+        // balance existed; centre it rather than leave it hard left.
+        for p in linkedPairs.indices where linkedPairs[p] {
+            let carried = stereoMixes?.contains {
+                $0.channels.indices.contains(2 * p + 1)
+                    && $0.channels[2 * p].pan == -1 && $0.channels[2 * p + 1].pan == 1
+            } ?? false
+            if carried { centreBalance(p) }
+        }
     }
 }

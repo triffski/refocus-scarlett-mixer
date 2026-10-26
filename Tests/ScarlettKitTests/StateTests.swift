@@ -3,26 +3,54 @@ import Testing
 @testable import ScarlettKit
 
 @Suite struct EncodingTests {
-    @Test func sourceWireValuesMatchLinuxTable() {
-        #expect(Source.off.wireValue == -1)
-        #expect(Source.pcm(1).wireValue == 0)
-        #expect(Source.pcm(3).wireValue == 2)  // confirmed by ear: silenced HP1 left
-        #expect(Source.analog(1).wireValue == 12)
-        #expect(Source.spdif(2).wireValue == 17)
-        #expect(Source.mix(7).wireValue == 25)
+    @Test func sixISixWireValuesMatchLinuxTable() {
+        let d = DeviceModel.s6i6
+        #expect(d.wireValue(.off) == -1)
+        #expect(d.wireValue(.pcm(1)) == 0)
+        #expect(d.wireValue(.pcm(3)) == 2)  // confirmed by ear: silenced HP1 left
+        #expect(d.wireValue(.analog(1)) == 12)
+        #expect(d.wireValue(.spdif(2)) == 17)
+        #expect(d.wireValue(.mix(0)) == 18)  // confirmed by ear: Mix A on output 1
+        #expect(d.wireValue(.mix(7)) == 25)
         for v in Int16(-1)...25 {
-            #expect(Source(wireValue: v)?.wireValue == v)
+            #expect(d.source(wireValue: v).map(d.wireValue) == v)
         }
-        #expect(Source(wireValue: 26) == nil)
+        #expect(d.source(wireValue: 26) == nil)
+    }
+
+    @Test func otherModelsFollowLinuxOffsets() {
+        // opt_master offsets {pcm, analog, spdif, adat, mix} from mixer_scarlett.c
+        let expected: [(DeviceModel, [Int16])] = [
+            (.s8i6, [0, 12, 16, 18, 18]),
+            (.s18i6, [0, 6, 14, 16, 24]),
+            (.s18i8, [0, 8, 16, 18, 26]),
+            (.s18i20, [0, 20, 28, 30, 38]),
+        ]
+        for (d, o) in expected {
+            #expect(d.wireValue(.pcm(1)) == o[0])
+            #expect(d.wireValue(.analog(1)) == o[1])
+            #expect(d.wireValue(.spdif(1)) == o[2])
+            if d.adatCount > 0 { #expect(d.wireValue(.adat(1)) == o[3]) }
+            #expect(d.wireValue(.mix(0)) == o[4])
+            #expect(d.sources.count == Int(o[4]) + d.mixCount + 1)  // Linux opt_master.len
+        }
+    }
+
+    @Test func defaultMixerInputsMatchLinuxMatrixMuxInit() {
+        #expect(DeviceModel.s6i6.defaultMixerInputs.prefix(6) ==
+                [.analog(1), .analog(2), .analog(3), .analog(4), .spdif(1), .spdif(2)])
+        #expect(DeviceModel.s18i8.defaultMixerInputs.suffix(2) == [.pcm(1), .pcm(2)])
+        for d in DeviceModel.all {
+            #expect(d.defaultMixerInputs.count == 18)
+        }
     }
 
     @Test func sourceNamesRoundTrip() {
-        for s in [Source.off, .pcm(12), .analog(4), .spdif(1), .mix(0), .mix(7)] {
+        for s in [Source.off, .pcm(12), .analog(4), .spdif(1), .adat(8), .mix(0), .mix(7)] {
             #expect(Source(name: s.name) == s)
         }
         #expect(Source(name: "mixA") == .mix(0))
-        #expect(Source(name: "pcm13") == nil)
-        #expect(Source(name: "mixI") == nil)
+        #expect(Source(name: "pcm0") == nil)
     }
 
     @Test func requestEncoding() {
@@ -42,42 +70,72 @@ import Testing
 }
 
 @Suite struct StateTests {
-    @Test func defaultStateWritesEveryControl() throws {
-        let r = try ScarlettState.default.requests()
-        // master 2 + outputs 6×3 + capture 6 + mixer 18×(1+8) + inputs 6 + clock 1
-        #expect(r.count == 2 + 18 + 6 + 162 + 6 + 1)
-        #expect(!r.contains { $0.kind == .mem })
-        #expect(Set(r.map { [$0.kind.rawValue, $0.unit, $0.control, $0.channel] }).count == r.count)
+    @Test func everyModelsDefaultIsValid() throws {
+        for d in DeviceModel.all {
+            let s = ScarlettState.defaultState(for: d)
+            #expect(throws: Never.self) { try s.validate() }
+            let r = try s.requests()
+            // master 2 + outputs ×3 + capture + mixer 18×(1+buses) + switches + clock
+            #expect(r.count == 2 + 3 * d.outputCount + d.captureCount + 18 * (1 + d.mixCount)
+                    + d.switches.count + 1)
+            #expect(Set(r.map { [$0.kind.rawValue, $0.unit, $0.control, $0.channel] }).count == r.count)
+            #expect(!r.contains { $0.kind == .mem })
+        }
     }
 
     @Test func outputOneUsesChannelOneForGainAndZeroForSource() throws {
         var s = ScarlettState.default
+        s.monitor.outputs = []
         s.outputs[0] = .init(source: .pcm(3), volume: -20)
         let r = try s.requests()
         #expect(r.contains(.s16(unit: 0x0a, control: 0x02, channel: 1, -5120)))
         #expect(r.contains(.s16(unit: 0x33, control: 0x00, channel: 0, 2)))
     }
 
-    @Test func matrixGainChannelPacksInputAndMix() throws {
+    @Test func matrixGainChannelPacksInputAndBus() throws {
         var s = ScarlettState.default
+        s.stereoMixes = nil  // raw bus gains
         s.mixer.gains[17][7] = 0
         #expect(try s.requests().contains(.s16(unit: 0x3c, control: 0x01, channel: 17 << 3 | 7, 0)))
     }
 
-    @Test func knobMaskIsMemoryWriteOfOutputBits() throws {
+    @Test func switchesFollowTheModel() throws {
         var s = ScarlettState.default
-        s.knobOutputs = [true, false, true, false, false, true]
+        s.switches = [true, false, false, true, true, false]  // inst 1, pad 2, hi 3
         let r = try s.requests()
-        #expect(r.first == Request(kind: .mem, unit: 0x3c, control: 0x00, channel: 0x0a,
-                                   data: [0b100101, 0, 0, 0]))
+        #expect(r.contains(.s16(unit: 0x01, control: 0x09, channel: 1, 1)))
+        #expect(r.contains(.s16(unit: 0x01, control: 0x0b, channel: 2, 1)))
+        #expect(r.contains(.s16(unit: 0x01, control: 0x08, channel: 3, 1)))
+        #expect(r.contains(.s16(unit: 0x01, control: 0x08, channel: 4, 0)))
+    }
+
+    @Test func monitorDrivesItsOutputs() throws {
+        var s = ScarlettState.default
+        s.monitor = .init(outputs: [0, 1], level: -10, dim: true, muteRight: true)
+        s.outputs[0].volume = 0  // overridden by the monitor
+        let r = try s.requests()
+        #expect(r.contains(.s16(unit: 0x0a, control: 0x02, channel: 1, -30 * 256)))
+        #expect(r.contains(.s16(unit: 0x0a, control: 0x01, channel: 1, 0)))
+        #expect(r.contains(.s16(unit: 0x0a, control: 0x01, channel: 2, 1)))
+        #expect(r.contains(.s16(unit: 0x0a, control: 0x02, channel: 3, 0)))  // not monitored
+    }
+
+    @Test func knobMaskIsMemoryWriteOfMonitorOutputs() throws {
+        var s = ScarlettState.default
+        s.monitor = .init(outputs: [0, 1, 3], knobControl: true)
+        #expect(try s.requests().first == Request(kind: .mem, unit: 0x3c, control: 0x00, channel: 0x0a,
+                                                   data: [0b1011, 0, 0, 0]))
+        s.monitor.knobControl = false
+        #expect(try s.requests().first?.data == [0, 0, 0, 0])
     }
 
     @Test func diffSendsOnlyChanges() throws {
-        let a = ScarlettState.default
+        var a = ScarlettState.default
+        a.stereoMixes = nil  // raw bus gains
         var b = a
         b.masterVolume = -10
         b.mixer.gains[0][1] = -6
-        b.inputs.pad[1] = true
+        b.switches[3] = true  // pad 2
         let r = try b.requests(changedFrom: a)
         #expect(r == [
             .s16(unit: 0x0a, control: 0x02, channel: 0, -2560),
@@ -93,10 +151,10 @@ import Testing
         try dev.apply(.default)
         let full = t.writes.count
         var s = ScarlettState.default
-        s.outputs[1].mute = true
+        s.outputs[3].mute = true
         try dev.apply(s)
         #expect(t.writes.count == full + 1)
-        #expect(t.writes.last == .s16(unit: 0x0a, control: 0x01, channel: 2, 1))
+        #expect(t.writes.last == .s16(unit: 0x0a, control: 0x01, channel: 4, 1))
     }
 
     @Test func validationRejectsBadPresets() {
@@ -109,16 +167,138 @@ import Testing
         #expect(throws: ScarlettState.ValidationError.self) { try s.validate() }
 
         s = .default
-        s.outputs[0].volume = 10
+        s.capture[0] = .adat(1)  // no ADAT on a 6i6
+        #expect(throws: ScarlettState.ValidationError.self) { try s.validate() }
+
+        s = .default
+        s.monitor.outputs = [4]  // S/PDIF can't follow the monitor
         #expect(throws: ScarlettState.ValidationError.self) { try s.validate() }
     }
 
-    @Test func jsonRoundTrip() throws {
+    @Test func jsonRoundTripAndOldPresetsLoad() throws {
         var s = ScarlettState.default
         s.outputs[2].source = .mix(1)
-        s.inputs.impedance[0] = .hiZ
+        s.switches[0] = true
         let data = try JSONEncoder().encode(s)
         #expect(try JSONDecoder().decode(ScarlettState.self, from: data) == s)
         #expect(String(decoding: data, as: UTF8.self).contains("\"mixB\""))
+
+        // A preset from before models, links and the monitor section existed.
+        var old = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+        for key in ["model", "switches", "linkedPairs", "monitor", "stereoMixes"] { old[key] = nil }
+        let loaded = try JSONDecoder().decode(ScarlettState.self,
+                                              from: try JSONSerialization.data(withJSONObject: old))
+        #expect(loaded.model == .s6i6)
+        #expect(throws: Never.self) { try loaded.validate() }
+    }
+}
+
+@Suite struct StereoMixTests {
+    private let unlinked = Array(repeating: false, count: 9)
+
+    private func mix(_ strips: [ChannelStrip], level: Double = 0) -> StereoMix {
+        StereoMix(level: level, channels: strips + Array(repeating: ChannelStrip(), count: 18 - strips.count))
+    }
+
+    @Test func centrePanIsMinusThreeOnBothSides() {
+        let g = mix([ChannelStrip(level: 0, pan: 0)]).busGains(slot: 0, linked: unlinked)
+        #expect(abs(g.left - -3.0103) < 0.001)
+        #expect(abs(g.right - -3.0103) < 0.001)
+    }
+
+    @Test func hardPanSilencesOtherSide() {
+        let l = mix([ChannelStrip(level: -6, pan: -1)]).busGains(slot: 0, linked: unlinked)
+        #expect(abs(l.left - -6) < 0.001)
+        #expect(l.right == -128)
+    }
+
+    @Test func muteSoloAndMixMute() {
+        var m = mix([ChannelStrip(level: 0, pan: -1), ChannelStrip(level: 0, pan: -1, solo: true),
+                     ChannelStrip(level: 0, pan: -1, mute: true)])
+        #expect(m.busGains(slot: 0, linked: unlinked).left == -128)  // not soloed while another is
+        #expect(m.busGains(slot: 1, linked: unlinked).left == 0)
+        #expect(m.busGains(slot: 2, linked: unlinked).left == -128)  // muted
+        m.mute = true
+        #expect(m.busGains(slot: 1, linked: unlinked).left == -128)
+    }
+
+    @Test func mixLevelOffsetsEveryChannel() {
+        let g = mix([ChannelStrip(level: -6, pan: -1)], level: -10).busGains(slot: 0, linked: unlinked)
+        #expect(abs(g.left - -16) < 0.001)
+    }
+
+    @Test func linkedPairUsesFirstStripWithBalance() {
+        var links = unlinked
+        links[0] = true
+        // Second slot's own settings are ignored; the first strip drives both.
+        let m = mix([ChannelStrip(level: -6, pan: 0.5), ChannelStrip(level: 0, pan: -1, mute: true)])
+        let l = m.busGains(slot: 0, linked: links)
+        let r = m.busGains(slot: 1, linked: links)
+        #expect(abs(l.left - (-6 + 20 * log10(0.5))) < 0.001)
+        #expect(l.right == -128)
+        #expect(r.left == -128)
+        #expect(abs(r.right - -6) < 0.001)
+    }
+
+    @Test func requestsDeriveGainsFromStereoMixes() throws {
+        var s = ScarlettState.default
+        s.linkedPairs[0] = false
+        s.stereoMixes![1].channels[0] = ChannelStrip(level: 0, pan: 1)  // Mix B = buses C/D
+        let r = try s.requests()
+        #expect(r.contains(.s16(unit: 0x3c, control: 0x01, channel: 0 << 3 | 3, 0)))
+        #expect(r.contains(.s16(unit: 0x3c, control: 0x01, channel: 0 << 3 | 2, Int16.min)))
+    }
+
+    @Test func copyMixAndLinking() {
+        var s = ScarlettState.default
+        s.stereoMixes![0].channels[0].level = -3
+        s.copyMix(from: 0, to: 2)
+        #expect(s.stereoMixes![2] == s.stereoMixes![0])
+
+        s.mixer.inputs[0] = .analog(1)
+        s.setLinked(0, true)
+        #expect(s.mixer.inputs[1] == .analog(2))
+    }
+
+    @Test func defaultLinksStereoSources() {
+        let s = ScarlettState.default
+        // 6i6 slots: analog 1-4, S/PDIF L/R, playback 1-12
+        #expect(s.linkedPairs == [false, false, true, true, true, true, true, true, true])
+    }
+}
+
+@Suite struct LinkedBalanceTests {
+    @Test func linkedPairsStartCentred() throws {
+        let s = ScarlettState.default
+        for p in s.linkedPairs.indices where s.linkedPairs[p] {
+            #expect(s.stereoMixes!.allSatisfy { $0.channels[2 * p].pan == 0 })
+        }
+        // Playback 1-2 (slots 6+7) at 0 dB reaches both sides equally.
+        var t = s
+        t.stereoMixes![0].channels[6].level = 0
+        t.applyStereoMixes()
+        #expect(t.mixer.gains[6][0] == 0 && t.mixer.gains[7][1] == 0)
+    }
+
+    @Test func oldStateGetsCentredDefaultLinks() throws {
+        var s = ScarlettState.default
+        s.stereoMixes![0].channels[6].pan = -1  // as saved before links existed
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as! [String: Any]
+        json["linkedPairs"] = nil
+        let loaded = try JSONDecoder().decode(ScarlettState.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(loaded.linkedPairs[3])
+        #expect(loaded.stereoMixes![0].channels[6].pan == 0)
+    }
+
+    @Test func linkedStateWithCarriedPansIsCentred() throws {
+        var s = ScarlettState.default
+        s.stereoMixes![1].channels[6].pan = -1
+        s.stereoMixes![1].channels[7].pan = 1
+        let loaded = try JSONDecoder().decode(ScarlettState.self, from: JSONEncoder().encode(s))
+        #expect(loaded.stereoMixes![1].channels[6].pan == 0)
+
+        s.stereoMixes![1].channels[6].pan = -0.5  // a deliberate balance stays
+        let kept = try JSONDecoder().decode(ScarlettState.self, from: JSONEncoder().encode(s))
+        #expect(kept.stereoMixes![1].channels[6].pan == -0.5)
     }
 }

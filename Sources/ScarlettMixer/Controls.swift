@@ -1,0 +1,289 @@
+import ScarlettKit
+import SwiftUI
+
+extension Source: Identifiable {
+    public var id: String { name }
+
+    /// Category colour, as Focusrite Control 2 marks channel strips.
+    var tint: Color {
+        switch self {
+        case .off: .gray
+        case .analog: .red
+        case .pcm: .blue
+        case .spdif: .green
+        case .adat: .teal
+        case .mix(let n): mixColor(n / 2)
+        }
+    }
+
+    /// Two-line strip title, e.g. "Analogue" / "1".
+    var stripTitle: (String, String) {
+        switch self {
+        case .off: ("Off", " ")
+        case .analog(let n): ("Analogue", "\(n)")
+        case .pcm(let n): ("Playback", "\(n)")
+        case .spdif(let n): ("S/PDIF", n == 1 ? "L" : "R")
+        case .adat(let n): ("ADAT", "\(n)")
+        case .mix(let n): (ScarlettState.stereoMixName(n / 2), n % 2 == 0 ? "L" : "R")
+        }
+    }
+
+    /// Title for a linked pair, e.g. ("Playback", "1–2") or ("S/PDIF", "L–R").
+    static func pairTitle(_ a: Source, _ b: Source) -> (String, String) {
+        let ta = a.stripTitle, tb = b.stripTitle
+        return ta.0 == tb.0 ? (ta.0, "\(ta.1)–\(tb.1)") : ("\(ta.0) \(ta.1)", "\(tb.0) \(tb.1)")
+    }
+}
+
+/// ROYGBIV colour of stereo mix k (Mix A red, B orange, ...).
+func mixColor(_ k: Int) -> Color {
+    let rainbow: [Color] = [.red, .orange, .yellow, .green, .blue, .indigo, .purple]
+    return rainbow[k % rainbow.count]
+}
+
+private let offDB = ScarlettState.gainRange.lowerBound
+
+func formatDB(_ dB: Double, floor: Double = -60) -> String {
+    if dB <= offDB || dB < floor { return "−∞" }
+    if abs(dB) < 0.05 { return "0.0" }
+    return String(format: "%+.1f", dB).replacingOccurrences(of: "-", with: "−")
+}
+
+/// A horizontal dB slider whose bottom step means "off" (-128 dB on the device).
+struct GainSlider: View {
+    @Binding var dB: Double
+    var floor: Double = -60
+    var ceiling: Double = 6
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Slider(value: sliderValue, in: (floor - 1)...ceiling)
+                .frame(minWidth: 160)
+            Text(formatDB(dB, floor: floor) + " dB")
+                .monospacedDigit()
+                .foregroundStyle(dB <= offDB ? .secondary : .primary)
+                .frame(width: 72, alignment: .trailing)
+        }
+    }
+
+    private var sliderValue: Binding<Double> {
+        Binding(
+            get: { dB < floor ? floor - 1 : dB },
+            set: { dB = $0 < floor ? offDB : $0.rounded() })
+    }
+}
+
+/// Vertical fader with a dB scale. Bottom 4% is "off". Drag moves relative to where the
+/// thumb was; double-click resets to 0 dB.
+struct VerticalFader: View {
+    @Binding var dB: Double
+    var range: ClosedRange<Double> = -60...6
+    var tint: Color = .accentColor
+
+    private static let offZone = 0.04
+    private static let marks: [Double] = [6, 0, -6, -12, -18, -24, -30, -36, -48, -60]
+    private static let thumbHeight = 18.0
+    private static let trackX = 17.0
+    private static let scaleX = 48.0
+
+    @State private var dragStart: Double?
+
+    var body: some View {
+        GeometryReader { geo in
+            let h = geo.size.height
+            let inset = Self.thumbHeight / 2
+            let usable = max(1, h - Self.thumbHeight)
+            let y = inset + (1 - fraction) * usable
+            ZStack(alignment: .topLeading) {
+                Capsule().fill(.quaternary)
+                    .frame(width: 4, height: usable)
+                    .position(x: Self.trackX, y: h / 2)
+                Capsule().fill(tint.gradient)
+                    .frame(width: 4, height: max(0, h - inset - y))
+                    .position(x: Self.trackX, y: (y + h - inset) / 2)
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(.background)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .strokeBorder(.separator)
+                        Rectangle().fill(.secondary).frame(height: 1).padding(.horizontal, 5)
+                    }
+                    .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+                    .frame(width: 30, height: Self.thumbHeight)
+                    .position(x: Self.trackX, y: y)
+                ForEach(visibleMarks(usable: usable), id: \.self) { m in
+                    Text(m > 0 ? "+\(Int(m))" : "\(Int(m))")
+                        .font(.system(size: 9).monospacedDigit())
+                        .foregroundStyle(.tertiary)
+                        .position(x: Self.scaleX, y: inset + (1 - fraction(for: m)) * usable)
+                }
+            }
+            .frame(width: geo.size.width, height: h)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 1)
+                .onChanged { v in
+                    let start = dragStart ?? fraction
+                    dragStart = start
+                    setFraction(start - v.translation.height / usable)
+                }
+                .onEnded { _ in dragStart = nil })
+            .onTapGesture(count: 2) { dB = 0 }
+        }
+        .frame(minWidth: 62, minHeight: 80)
+        .accessibilityElement()
+        .accessibilityLabel("Level")
+        .accessibilityValue(formatDB(dB) + " dB")
+        .accessibilityAdjustableAction { direction in
+            let step = direction == .increment ? 1.0 : -1.0
+            dB = dB <= offDB ? range.lowerBound : min(max(dB + step, range.lowerBound - 1), range.upperBound)
+            if dB < range.lowerBound { dB = offDB }
+        }
+    }
+
+    private var fraction: Double { fraction(for: dB) }
+
+    /// Scale marks that fit without overlapping (at least 12 pt apart).
+    private func visibleMarks(usable: Double) -> [Double] {
+        var shown: [Double] = []
+        var lastY = -Double.infinity
+        for m in Self.marks {
+            let y = (1 - fraction(for: m)) * usable
+            if y - lastY >= 12 {
+                shown.append(m)
+                lastY = y
+            }
+        }
+        return shown
+    }
+
+    private func fraction(for value: Double) -> Double {
+        if value < range.lowerBound { return 0 }
+        let t = (value - range.lowerBound) / (range.upperBound - range.lowerBound)
+        return Self.offZone + (1 - Self.offZone) * t
+    }
+
+    private func setFraction(_ f: Double) {
+        let f = min(max(f, 0), 1)
+        if f < Self.offZone {
+            dB = offDB
+        } else {
+            let t = (f - Self.offZone) / (1 - Self.offZone)
+            dB = (range.lowerBound + t * (range.upperBound - range.lowerBound)).rounded()
+        }
+    }
+}
+
+/// Compact pan control: -1 (L) ... 1 (R). Fills outward from the centre; drag to move,
+/// double-click to centre. Snaps to centre near the middle.
+struct PanSlider: View {
+    @Binding var pan: Double
+    @State private var dragStart: Double?
+
+    private static let thumb = 12.0
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let usable = max(1, w - Self.thumb)
+            let mid = w / 2
+            let x = Self.thumb / 2 + (pan + 1) / 2 * usable
+            ZStack(alignment: .topLeading) {
+                Capsule().fill(.quaternary)
+                    .frame(width: usable, height: 3)
+                    .position(x: mid, y: 7)
+                Capsule().fill(Color.accentColor)
+                    .frame(width: abs(x - mid), height: 3)
+                    .position(x: (x + mid) / 2, y: 7)
+                Rectangle().fill(.secondary)
+                    .frame(width: 1, height: 9)
+                    .position(x: mid, y: 7)
+                Circle().fill(.background)
+                    .overlay(Circle().strokeBorder(.separator))
+                    .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
+                    .frame(width: Self.thumb, height: Self.thumb)
+                    .position(x: x, y: 7)
+            }
+            .frame(width: w, height: 14)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 1)
+                .onChanged { v in
+                    let start = dragStart ?? pan
+                    dragStart = start
+                    let p = min(max(start + v.translation.width / usable * 2, -1), 1)
+                    pan = abs(p) < 0.04 ? 0 : p
+                }
+                .onEnded { _ in dragStart = nil })
+            .onTapGesture(count: 2) { pan = 0 }
+        }
+        .frame(height: 14)
+        .help(label)
+        .accessibilityElement()
+        .accessibilityLabel("Pan")
+        .accessibilityValue(label)
+        .accessibilityAdjustableAction { dir in
+            pan = min(max(pan + (dir == .increment ? 0.1 : -0.1), -1), 1)
+        }
+    }
+
+    private var label: String {
+        if abs(pan) < 0.02 { return "Centre" }
+        return "\(Int((abs(pan) * 100).rounded()))% \(pan < 0 ? "left" : "right")"
+    }
+}
+
+struct SourcePicker: View {
+    let title: String
+    @Binding var source: Source
+    let choices: [Source]
+
+    var body: some View {
+        Picker(title, selection: $source) {
+            SourceMenuItems(choices: choices)
+        }
+    }
+}
+
+/// Grouped menu items for a source picker.
+struct SourceMenuItems: View {
+    let choices: [Source]
+
+    var body: some View {
+        ForEach(groups, id: \.0) { group in
+            Section(group.0) {
+                ForEach(group.1) { Text($0.displayName).tag($0) }
+            }
+        }
+    }
+
+    private var groups: [(String, [Source])] {
+        let order: [(String, (Source) -> Bool)] = [
+            ("", { $0 == .off }),
+            ("Playback", { if case .pcm = $0 { true } else { false } }),
+            ("Hardware Inputs", {
+                switch $0 {
+                case .analog, .spdif, .adat: true
+                default: false
+                }
+            }),
+            ("Mixes", { if case .mix = $0 { true } else { false } }),
+        ]
+        return order.map { ($0.0, choices.filter($0.1)) }.filter { !$0.1.isEmpty }
+    }
+}
+
+/// Small toggle button for M / S on strips.
+struct StripToggle: View {
+    let title: String
+    @Binding var isOn: Bool
+    var tint: Color
+    var help: String
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            Text(title).font(.callout.weight(.semibold)).frame(maxWidth: .infinity)
+        }
+        .toggleStyle(.button)
+        .tint(tint)
+        .help(help)
+    }
+}

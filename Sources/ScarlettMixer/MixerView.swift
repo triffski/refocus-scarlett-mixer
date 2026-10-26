@@ -1,0 +1,276 @@
+import ScarlettKit
+import SwiftUI
+
+/// Focusrite Control 2-style mixer with MixControl's features: one stereo mix at a time,
+/// mono or linked-stereo channel strips, and the mix master strip on the right.
+struct MixerView: View {
+    @Environment(MixerModel.self) private var model
+    @State private var mix = 0
+    @AppStorage("showOffChannels") private var showOffChannels = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Divider()
+            RoutedToBar(mix: mix)
+            Divider()
+            HStack(spacing: 0) {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        ForEach(visibleStrips, id: \.self) { slot in
+                            ChannelStripView(mix: mix, slot: slot)
+                        }
+                    }
+                    .padding(12)
+                }
+                .scrollIndicators(.visible)
+                Divider()
+                MixStripView(mix: mix)
+                    .padding(12)
+            }
+        }
+        .navigationTitle("Mixer")
+        .toolbar {
+            ToolbarItem {
+                Toggle(isOn: $showOffChannels) {
+                    Label("Show Unused Channels", systemImage: "rectangle.split.3x1")
+                }
+                .help("Show unused channels")
+            }
+        }
+        .onChange(of: model.device) { mix = min(mix, model.device.stereoMixCount - 1) }
+    }
+
+    /// Large mix tabs with a colour bar, as Focusrite Control 2 shows them.
+    private var header: some View {
+        HStack(spacing: 8) {
+            ForEach(0..<model.device.stereoMixCount, id: \.self) { k in
+                MixTab(index: k, selected: mix == k) { mix = k }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+    }
+
+    /// First slot of every visible strip: one per linked pair, one per unlinked slot.
+    private var visibleStrips: [Int] {
+        (0..<ScarlettState.mixerInputCount).filter { slot in
+            if slot % 2 == 1 && model.isLinked(slot: slot) { return false }
+            let slots = model.isLinked(slot: slot) ? [slot, slot + 1] : [slot]
+            return showOffChannels || slots.contains { model.state.mixer.inputs[$0] != .off }
+        }
+    }
+}
+
+private struct MixTab: View {
+    let index: Int
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        let color = mixColor(index)
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Capsule().fill(color).frame(width: 3, height: 18)
+                Text(ScarlettState.stereoMixName(index))
+                    .font(.title3)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: 200)
+            .background {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(selected ? color.opacity(0.18) : Color.clear)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(selected ? color : Color.clear, lineWidth: 1.5)
+            }
+            .overlay(alignment: .top) {
+                if !selected {
+                    Rectangle().fill(color.opacity(0.7)).frame(height: 1.5).padding(.horizontal, 2)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(selected ? .primary : .secondary)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct RoutedToBar: View {
+    @Environment(MixerModel.self) private var model
+    let mix: Int
+    @State private var editing = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Label("Routed to", systemImage: "arrow.triangle.branch")
+                .foregroundStyle(.secondary)
+            let routed = model.device.outputPairs.filter { model.isRouted(mix: mix, to: $0) }
+            if routed.isEmpty {
+                Text("Nothing").foregroundStyle(.tertiary)
+            }
+            ForEach(routed, id: \.left) { pair in
+                Text(pair.title)
+                    .font(.callout)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .background(mixColor(mix).opacity(0.2), in: Capsule())
+                    .overlay(Capsule().strokeBorder(mixColor(mix).opacity(0.6)))
+            }
+            Button {
+                editing = true
+            } label: {
+                Image(systemName: "pencil")
+            }
+            .buttonStyle(.borderless)
+            .help("Edit routing")
+            .popover(isPresented: $editing, arrowEdge: .bottom) {
+                Form {
+                    Section(ScarlettState.stereoMixName(mix)) {
+                        ForEach(model.device.outputPairs, id: \.left) { pair in
+                            Toggle(pair.title, isOn: Binding(
+                                get: { model.isRouted(mix: mix, to: pair) },
+                                set: { model.route(mix: mix, to: pair, $0) }))
+                        }
+                    }
+                }
+                .formStyle(.grouped)
+                .frame(width: 260)
+            }
+            Spacer()
+            Menu("Copy Mix To") {
+                ForEach(0..<model.device.stereoMixCount, id: \.self) { k in
+                    if k != mix {
+                        Button(ScarlettState.stereoMixName(k)) { model.copyMix(from: mix, to: k) }
+                    }
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+}
+
+private struct ChannelStripView: View {
+    @Environment(MixerModel.self) private var model
+    let mix: Int
+    let slot: Int
+
+    var body: some View {
+        let linked = model.isLinked(slot: slot)
+        let source = model.state.mixer.inputs[slot]
+        let title = linked ? Source.pairTitle(source, model.state.mixer.inputs[slot + 1]) : source.stripTitle
+        let strip: WritableKeyPath<ScarlettState, ChannelStrip> = \.stereoMixes![mix].channels[slot]
+        VStack(spacing: 10) {
+            Menu {
+                Picker("Input", selection: inputBinding(linked: linked)) {
+                    SourceMenuItems(choices: model.device.mixerInputSources)
+                }
+                .pickerStyle(.inline)
+            } label: {
+                VStack(spacing: 0) {
+                    Text(title.0)
+                    Text(title.1)
+                }
+                .font(.callout)
+                .frame(maxWidth: .infinity)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .padding(.vertical, 6)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(source.tint).frame(height: 2)
+            }
+
+            PanSlider(pan: model.binding(strip.appending(path: \.pan)))
+                .padding(.horizontal, 4)
+                .help(linked ? "Balance" : "Pan")
+
+            VerticalFader(dB: model.binding(strip.appending(path: \.level)), tint: source.tint)
+                .frame(maxHeight: .infinity)
+
+            Text(formatDB(model.state.stereoMixes![mix].channels[slot].level))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 4) {
+                StripToggle(title: "M", isOn: model.binding(strip.appending(path: \.mute)),
+                            tint: .orange, help: "Mute")
+                StripToggle(title: "S", isOn: model.binding(strip.appending(path: \.solo)),
+                            tint: .yellow, help: "Solo")
+            }
+            HStack(spacing: 4) {
+                StripToggle(title: "PFL", isOn: Binding(
+                    get: { model.listenSlot == slot },
+                    set: { _ in model.toggleListen(slot: slot) }),
+                            tint: .green, help: "Pre-fade listen")
+                    .disabled(model.listenPair == nil)
+                Toggle(isOn: Binding(get: { linked }, set: { model.setLinked(slot / 2, $0) })) {
+                    Image(systemName: "link").frame(maxWidth: .infinity)
+                }
+                .toggleStyle(.button)
+                .tint(.accentColor)
+                .help(linked ? "Unlink" : "Link with \(slot % 2 == 0 ? "next" : "previous") channel")
+            }
+        }
+        .padding(8)
+        .frame(width: linked ? 112 : 96)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .opacity(source == .off ? 0.5 : 1)
+    }
+
+    /// For a linked pair, choosing the first source also sets its stereo partner.
+    private func inputBinding(linked: Bool) -> Binding<Source> {
+        Binding(
+            get: { model.state.mixer.inputs[slot] },
+            set: { new in
+                model.binding(\.mixer.inputs[slot]).wrappedValue = new
+                if linked, let partner = new.stereoPartner,
+                   model.device.mixerInputSources.contains(partner) {
+                    model.binding(\.mixer.inputs[slot + 1]).wrappedValue = partner
+                }
+            })
+    }
+}
+
+private struct MixStripView: View {
+    @Environment(MixerModel.self) private var model
+    let mix: Int
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text(ScarlettState.stereoMixName(mix))
+                .font(.headline)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(mixColor(mix)).frame(height: 2)
+                }
+            Color.clear.frame(height: 14)  // aligns the fader with the channel faders
+            VerticalFader(dB: level, tint: mixColor(mix))
+                .frame(maxHeight: .infinity)
+            Text(formatDB(level.wrappedValue))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+            StripToggle(title: "Mute", isOn: model.binding(\.stereoMixes![mix].mute),
+                        tint: .orange, help: "Mute mix")
+            Color.clear.frame(height: 22)
+        }
+        .padding(8)
+        .frame(width: 110)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private var level: Binding<Double> {
+        Binding(
+            get: { model.state.stereoMixes![mix].level ?? 0 },
+            set: { model.binding(\.stereoMixes![mix].level).wrappedValue = $0 })
+    }
+}

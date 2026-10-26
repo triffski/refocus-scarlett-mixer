@@ -6,3 +6,4 @@ probe/ctl
 Sources/mixcontrol/
 Sources/focusrite_control/
 Sources/focusrite_control_2/
+build/

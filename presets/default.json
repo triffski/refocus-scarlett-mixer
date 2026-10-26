@@ -8,20 +8,17 @@
     "spdif2"
   ],
   "clock" : "internal",
-  "inputs" : {
-    "gain" : [
-      "lo",
-      "lo"
-    ],
-    "impedance" : [
-      "line",
-      "line"
-    ],
-    "pad" : [
-      false,
-      false
-    ]
-  },
+  "linkedPairs" : [
+    false,
+    false,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+  ],
   "masterMute" : false,
   "masterVolume" : 0,
   "mixer" : {
@@ -228,6 +225,18 @@
       "pcm12"
     ]
   },
+  "model" : "6i6",
+  "monitor" : {
+    "dim" : false,
+    "level" : 0,
+    "mute" : false,
+    "muteLeft" : false,
+    "muteRight" : false,
+    "outputs" : [
+      0,
+      1
+    ]
+  },
   "outputs" : [
     {
       "mute" : false,
@@ -259,5 +268,471 @@
       "source" : "pcm6",
       "volume" : 0
     }
+  ],
+  "stereoMixes" : [
+    {
+      "channels" : [
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        }
+      ],
+      "level" : 0,
+      "mute" : false
+    },
+    {
+      "channels" : [
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        }
+      ],
+      "level" : 0,
+      "mute" : false
+    },
+    {
+      "channels" : [
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        }
+      ],
+      "level" : 0,
+      "mute" : false
+    },
+    {
+      "channels" : [
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : -1,
+          "solo" : false
+        },
+        {
+          "level" : -128,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        }
+      ],
+      "level" : 0,
+      "mute" : false
+    }
+  ],
+  "switches" : [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
   ]
 }

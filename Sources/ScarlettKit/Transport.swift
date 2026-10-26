@@ -10,7 +10,7 @@ public enum ScarlettError: Error, CustomStringConvertible {
     public var description: String {
         switch self {
         case .deviceNotFound:
-            return "Scarlett 6i6 (USB 1235:8012) not found"
+            return "No supported 1st Gen Scarlett found on USB"
         case .pluginFailed(let kr):
             return String(format: "could not open IOKit user client (0x%08x)", UInt32(bitPattern: kr))
         case .requestFailed(let r, let kr):
@@ -47,26 +47,42 @@ public final class RecordingTransport: Transport {
     public func read(_ request: Request, length: Int) throws -> [UInt8] { Array(repeating: 0, count: length) }
 }
 
-/// Talks to the 6i6 over IOKit device requests on EP0.
+/// Talks to a 1st-generation Scarlett over IOKit device requests on EP0.
 ///
 /// The device is not opened: AppleUSBAudio and MIDIServer hold it, and class requests
 /// work without exclusive access.
 public final class USBTransport: Transport {
     public static let vendorID = 0x1235
-    public static let productID = 0x8012
 
+    /// The model found on USB.
+    public let model: DeviceModel
     private let device: UnsafeMutablePointer<UnsafeMutablePointer<IOUSBDeviceInterface>?>
 
+    /// Connects to the first supported Scarlett on USB.
     public init() throws {
         guard let match = IOServiceMatching(kIOUSBDeviceClassName) as NSMutableDictionary? else {
             throw ScarlettError.deviceNotFound
         }
         match[kUSBVendorID] = Self.vendorID
-        match[kUSBProductID] = Self.productID
 
-        let service = IOServiceGetMatchingService(kIOMainPortDefault, match)
-        guard service != 0 else { throw ScarlettError.deviceNotFound }
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, match, &iterator) == kIOReturnSuccess else {
+            throw ScarlettError.deviceNotFound
+        }
+        defer { IOObjectRelease(iterator) }
+        var found: (io_service_t, DeviceModel)?
+        while case let candidate = IOIteratorNext(iterator), candidate != 0 {
+            let pid = IORegistryEntryCreateCFProperty(candidate, kUSBProductID as CFString, kCFAllocatorDefault, 0)?
+                .takeRetainedValue() as? Int
+            if found == nil, let pid, let model = DeviceModel.byProductID(pid) {
+                found = (candidate, model)
+            } else {
+                IOObjectRelease(candidate)
+            }
+        }
+        guard let (service, model) = found else { throw ScarlettError.deviceNotFound }
         defer { IOObjectRelease(service) }
+        self.model = model
 
         var plugin: UnsafeMutablePointer<UnsafeMutablePointer<IOCFPlugInInterface>?>?
         var score: Int32 = 0

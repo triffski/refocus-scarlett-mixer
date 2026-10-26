@@ -1,0 +1,223 @@
+import CoreAudio
+import Foundation
+import Observation
+import ScarlettKit
+import SwiftUI
+
+/// The app's copy of the device setup. 1st Gen Scarletts cannot report their routing or
+/// mixer, so this is the source of truth: it is saved to disk per model and pushed to the
+/// device on every change and on every (re)connect.
+@MainActor
+@Observable
+final class MixerModel {
+    private(set) var state: ScarlettState
+    private(set) var connected = false
+    private(set) var status: DeviceStatus?
+    private(set) var lastError: String?
+    /// Mixer slot being pre-fade listened to on the headphone outputs. Never saved.
+    private(set) var listenSlot: Int?
+    private(set) var sampleRates: [Double] = []
+
+    var device: DeviceModel { state.device }
+
+    private let controller = DeviceController()
+    @ObservationIgnored private var applyTask: Task<Void, Never>?
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var monitorTask: Task<Void, Never>?
+
+    init() {
+        let lastModel = UserDefaults.standard.string(forKey: "lastModel").flatMap(DeviceModel.ID.init) ?? .s6i6
+        state = Self.loadSaved(.model(lastModel)) ?? .defaultState(for: .model(lastModel))
+        // Snapshot runs only render the UI; they leave the device alone.
+        if Snapshot.directory == nil {
+            monitorTask = Task { [weak self] in await self?.monitor() }
+        }
+    }
+
+    /// A binding into the state that writes through to the device.
+    func binding<T>(_ keyPath: WritableKeyPath<ScarlettState, T>) -> Binding<T> {
+        Binding(
+            get: { self.state[keyPath: keyPath] },
+            set: { value in
+                self.state[keyPath: keyPath] = value
+                self.changed()
+            })
+    }
+
+    func replaceState(_ new: ScarlettState) {
+        state = new
+        changed()
+    }
+
+    func resetToDefault() { replaceState(.defaultState(for: device)) }
+
+    // MARK: Mixer operations
+
+    func isRouted(mix: Int, to pair: DeviceModel.OutputPair) -> Bool {
+        let (l, r) = ScarlettState.buses(ofStereoMix: mix)
+        return state.outputs[pair.left].source == .mix(l) && state.outputs[pair.right].source == .mix(r)
+    }
+
+    /// Sends a stereo mix to an output pair, or puts the pair back on its own playback channels.
+    func route(mix: Int, to pair: DeviceModel.OutputPair, _ on: Bool) {
+        let (l, r) = ScarlettState.buses(ofStereoMix: mix)
+        let d = device
+        state.outputs[pair.left].source = on ? .mix(l) : (pair.left < d.pcmCount ? .pcm(pair.left + 1) : .off)
+        state.outputs[pair.right].source = on ? .mix(r) : (pair.right < d.pcmCount ? .pcm(pair.right + 1) : .off)
+        changed()
+    }
+
+    func copyMix(from: Int, to: Int) {
+        state.copyMix(from: from, to: to)
+        changed()
+    }
+
+    func setLinked(_ pair: Int, _ on: Bool) {
+        state.setLinked(pair, on)
+        changed()
+    }
+
+    func isLinked(slot: Int) -> Bool { state.linkedPairs[slot / 2] }
+
+    /// MixControl PFL: the headphone outputs play this channel directly until cancelled.
+    func toggleListen(slot: Int) {
+        listenSlot = listenSlot == slot ? nil : slot
+        schedulePush()
+    }
+
+    /// The output pair PFL takes over: MixControl's "Headphones" (the second pair).
+    var listenPair: DeviceModel.OutputPair? { device.outputPairs.count > 1 ? device.outputPairs[1] : nil }
+
+    func saveToHardware() async {
+        do {
+            try await controller.saveToHardware()
+            lastError = nil
+        } catch {
+            fail(error)
+        }
+    }
+
+    // MARK: Sample rate (CoreAudio)
+
+    var currentSampleRate: Double? { SampleRate.device().flatMap(SampleRate.current) }
+
+    func setSampleRate(_ rate: Double) {
+        guard let id = SampleRate.device() else { return }
+        SampleRate.set(rate, on: id)
+    }
+
+    // MARK: Private
+
+    private func changed() {
+        schedulePush()
+        saveTask?.cancel()
+        saveTask = Task {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            Self.save(state)
+        }
+    }
+
+    private func schedulePush() {
+        // Coalesce slider drags: the latest state wins, diffs are taken against what the
+        // device last received.
+        applyTask?.cancel()
+        applyTask = Task {
+            try? await Task.sleep(for: .milliseconds(15))
+            guard !Task.isCancelled else { return }
+            await push()
+        }
+    }
+
+    /// The state as sent to the device: the saved state plus any PFL override.
+    private var effectiveState: ScarlettState {
+        var s = state
+        s.applyStereoMixes()
+        if let slot = listenSlot, let pair = listenPair {
+            let pairIndex = slot / 2
+            let linked = s.linkedPairs[pairIndex]
+            let left = s.mixer.inputs[linked ? 2 * pairIndex : slot]
+            let right = s.mixer.inputs[linked ? 2 * pairIndex + 1 : slot]
+            s.outputs[pair.left].source = left
+            s.outputs[pair.right].source = right
+        }
+        return s
+    }
+
+    private func push() async {
+        guard connected else { return }
+        do {
+            _ = try await controller.apply(effectiveState)
+            lastError = nil
+        } catch {
+            fail(error)
+        }
+    }
+
+    private func fail(_ error: Error) {
+        lastError = String(describing: error)
+        connected = false
+        status = nil
+    }
+
+    private func monitor() async {
+        while !Task.isCancelled {
+            let (model, isNew) = await controller.connectIfNeeded()
+            connected = model != nil
+            if let model, isNew {
+                if model.id != state.model {
+                    Self.save(state)
+                    state = Self.loadSaved(model) ?? .defaultState(for: model)
+                }
+                UserDefaults.standard.set(model.id.rawValue, forKey: "lastModel")
+                sampleRates = SampleRate.device().map(SampleRate.available) ?? []
+                await push()
+            }
+            if connected {
+                do {
+                    status = try await controller.status()
+                } catch {
+                    fail(error)
+                }
+            }
+            try? await Task.sleep(for: .seconds(2))
+        }
+    }
+
+    // MARK: Persistence
+
+    private static func stateURL(_ model: DeviceModel) -> URL {
+        URL.applicationSupportDirectory
+            .appending(path: "ScarlettMixer", directoryHint: .isDirectory)
+            .appending(path: "state-\(model.id.rawValue).json")
+    }
+
+    private static func loadSaved(_ model: DeviceModel) -> ScarlettState? {
+        var urls = [stateURL(model)]
+        if model.id == .s6i6 {  // before per-model files
+            urls.append(stateURL(model).deletingLastPathComponent().appending(path: "state.json"))
+        }
+        for url in urls {
+            guard let data = try? Data(contentsOf: url),
+                  var state = try? JSONDecoder().decode(ScarlettState.self, from: data),
+                  state.model == model.id
+            else { continue }
+            if state.stereoMixes == nil {
+                state.stereoMixes = ScarlettState.defaultStereoMixes(for: state.mixer.inputs,
+                                                                     count: model.stereoMixCount)
+                for p in state.linkedPairs.indices where state.linkedPairs[p] { state.setLinked(p, true) }
+            }
+            if (try? state.validate()) != nil { return state }
+        }
+        return nil
+    }
+
+    private static func save(_ state: ScarlettState) {
+        let url = stateURL(state.device)
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                 withIntermediateDirectories: true)
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try? enc.encode(state).write(to: url, options: .atomic)
+    }
+}

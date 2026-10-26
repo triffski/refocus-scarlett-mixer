@@ -1,0 +1,109 @@
+import ScarlettKit
+import SwiftUI
+
+/// Right-hand panel, as in Focusrite Control 2, with MixControl's monitor section:
+/// which outputs follow it, level, dim, mutes and front-panel knob control.
+struct OutputsPanel: View {
+    @Environment(MixerModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Monitor").font(.title3.weight(.semibold))
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                ForEach(model.device.analogOutputs, id: \.self) { i in
+                    StripToggle(title: "\(i + 1)", isOn: follows(i), tint: .accentColor,
+                                help: model.device.outputName(i))
+                }
+            }
+
+            LevelDial(dB: model.binding(\.monitor.level))
+                .frame(width: 120, height: 120)
+                .frame(maxWidth: .infinity)
+
+            Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+                GridRow {
+                    StripToggle(title: "Mute", isOn: model.binding(\.monitor.mute), tint: .orange, help: "Mute")
+                    StripToggle(title: "Dim", isOn: model.binding(\.monitor.dim), tint: .yellow,
+                                help: "−\(Int(ScarlettState.dimAmount)) dB")
+                }
+                GridRow {
+                    StripToggle(title: "L", isOn: model.binding(\.monitor.muteLeft), tint: .orange, help: "Mute left")
+                    StripToggle(title: "R", isOn: model.binding(\.monitor.muteRight), tint: .orange, help: "Mute right")
+                }
+            }
+            .controlSize(.large)
+
+            Toggle("Front panel", isOn: Binding(
+                get: { model.state.monitor.knobControl ?? false },
+                set: { model.binding(\.monitor.knobControl).wrappedValue = $0 }))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+
+            Spacer()
+        }
+        .padding(16)
+    }
+
+    private func follows(_ output: Int) -> Binding<Bool> {
+        Binding(
+            get: { model.state.monitor.outputs.contains(output) },
+            set: { on in
+                var outs = Set(model.state.monitor.outputs)
+                if on { outs.insert(output) } else { outs.remove(output) }
+                model.binding(\.monitor.outputs).wrappedValue = outs.sorted()
+            })
+    }
+}
+
+/// A flat ring dial: drag up/down to change, double-click for 0 dB.
+struct LevelDial: View {
+    @Binding var dB: Double
+    var range: ClosedRange<Double> = -60...0
+
+    private static let sweep = 0.75  // 270° of arc
+    @State private var dragStart: Double?
+
+    var body: some View {
+        ZStack {
+            arc(to: 1).stroke(.quaternary, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+            arc(to: fraction).stroke(Color.accentColor.gradient, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+            VStack(spacing: 0) {
+                Text(formatDB(dB)).font(.title2.monospacedDigit().weight(.medium))
+                Text("dB").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(6)
+        .contentShape(Circle())
+        .gesture(DragGesture(minimumDistance: 1)
+            .onChanged { v in
+                let start = dragStart ?? fraction
+                dragStart = start
+                setFraction(start - v.translation.height / 200)
+            }
+            .onEnded { _ in dragStart = nil })
+        .onTapGesture(count: 2) { dB = 0 }
+        .accessibilityElement()
+        .accessibilityLabel("Monitor level")
+        .accessibilityValue(formatDB(dB) + " dB")
+        .accessibilityAdjustableAction { dir in
+            setFraction(fraction + (dir == .increment ? 1 : -1) / (range.upperBound - range.lowerBound))
+        }
+    }
+
+    private var fraction: Double {
+        dB < range.lowerBound ? 0 : (dB - range.lowerBound) / (range.upperBound - range.lowerBound)
+    }
+
+    private func setFraction(_ f: Double) {
+        let f = min(max(f, 0), 1)
+        dB = f <= 0 ? ScarlettState.gainRange.lowerBound
+            : (range.lowerBound + f * (range.upperBound - range.lowerBound)).rounded()
+    }
+
+    private func arc(to f: Double) -> some Shape {
+        Circle()
+            .trim(from: 0, to: Self.sweep * f)
+            .rotation(.degrees(135))
+    }
+}
