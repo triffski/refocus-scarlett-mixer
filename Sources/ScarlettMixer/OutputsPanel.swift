@@ -34,11 +34,13 @@ struct OutputsPanel: View {
             }
             .controlSize(.large)
 
-            Toggle("Front panel", isOn: Binding(
-                get: { model.state.monitor.knobControl ?? false },
-                set: { model.binding(\.monitor.knobControl).wrappedValue = $0 }))
-                .toggleStyle(.switch)
-                .controlSize(.small)
+            if model.device.hasKnobAssignment {
+                Toggle("Front panel", isOn: Binding(
+                    get: { model.state.monitor.knobControl ?? false },
+                    set: { model.binding(\.monitor.knobControl).wrappedValue = $0 }))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+            }
 
             Spacer()
         }

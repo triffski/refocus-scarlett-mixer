@@ -47,8 +47,27 @@ marked "untested"; findings below override it where they differ.
 - Turning the Monitor knob fully down changed nothing in any safe read (`probe/snapshot.sh`:
   clock, sync, all output volumes and mutes, input switches). Its position is only exposed
   by the `CS_MEM 0x0004` read that hangs the unit.
-- The knob assignment write (`CS_MEM 0x000a`) is untested; `ScarlettState.knobOutputs`
-  defaults to `nil` so presets don't send it. Testing it needs speakers on the main outs.
+- The Monitor knob is hardwired to the main outputs. It kept working (by ear, main out
+  via TS adapter) after each of: knob mask `CS_MEM 0x000a` = `03 00 00 00`, mask cleared to
+  `00 00 00 00`, 0 dB written to outputs 1–2, master gain/mute written, output mute written,
+  and the app's full 196-write setup. So the mask has no effect on the 6i6 and the app
+  never sends it there (`DeviceModel.hasKnobAssignment`). Software output gain sits before
+  the knob.
+- MixControl does not apply the knob in software: `updateMonitorControls` polls
+  `CS_MEM 0x0004` (byte 0 = knob attenuation, bytes 2/3 = dim/mute switches) only to
+  mirror the hardware in its UI. That read hangs the 6i6, so the app cannot show the knob.
+
+## Meters (CS_MEM GET on unit 0x3c)
+
+Same requests as MixControl `getMeters`; all safe on the 6i6 (device stays responsive).
+Values are little-endian 16-bit linear peak, full scale `0xffff` (input 2 read `fe ff`
+while clipping). MixControl shifts right by 4.
+
+| wValue | Asked | 6i6 returns | Contents |
+|---|---|---|---|
+| 0x0000 | 36 bytes | 12 | Hardware inputs: Analogue 1–4, S/PDIF L/R. Tracked a live signal on 1/2. |
+| 0x0001 | 16 | 16 | Mix buses A–H. Mix A L/R tracked inputs 1/2 once mixed in. |
+| 0x0003 | 12 | 12 | Playback 1–6. |
 
 ## Writes accepted but no audible effect
 
@@ -108,7 +127,7 @@ only as unsupported devices; they hold no Gen 1 protocol.
 ## Not yet tested
 
 - Save to hardware: `CS_MEM` write, unit `0x3c`, `wValue 0x005a`, data `0xa5`.
-- Mute semantics, capture routing, input switches, clock source writes.
+- Capture routing, input switches, clock source writes.
 - Whether Linux's control 0x00 for mixer gains does anything at all.
-- Monitor knob mask (`MEM 0x000a`): which bit means which output, and whether knob
-  control overrides software volume.
+- Playback meters with audio playing from the Mac.
+- Everything on models other than the 6i6.

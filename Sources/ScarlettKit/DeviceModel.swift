@@ -43,6 +43,11 @@ public struct DeviceModel: Hashable, Sendable {
     let defaultMixerInputWires: [Int16]
 
     public var name: String { "Scarlett \(id.rawValue) (1st Gen)" }
+
+    /// Whether the front-panel knob can be assigned to outputs (CS_MEM 0x000a). On the 6i6
+    /// the Monitor knob is hardwired to the main outputs and the mask has no effect
+    /// (tested); other models are untested and keep MixControl's behaviour.
+    public var hasKnobAssignment: Bool { id != .s6i6 }
     public var outputCount: Int { outputPairs.count * 2 }
     public var stereoMixCount: Int { mixCount / 2 }
     public static let mixerInputCount = 18

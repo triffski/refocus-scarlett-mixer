@@ -121,12 +121,19 @@ import Testing
     }
 
     @Test func knobMaskIsMemoryWriteOfMonitorOutputs() throws {
-        var s = ScarlettState.default
+        var s = ScarlettState.defaultState(for: .s18i8)
         s.monitor = .init(outputs: [0, 1, 3], knobControl: true)
         #expect(try s.requests().first == Request(kind: .mem, unit: 0x3c, control: 0x00, channel: 0x0a,
                                                    data: [0b1011, 0, 0, 0]))
         s.monitor.knobControl = false
         #expect(try s.requests().first?.data == [0, 0, 0, 0])
+    }
+
+    @Test func sixISixNeverSendsKnobMask() throws {
+        // Its Monitor knob is hardwired to the main outputs; the mask did nothing (tested).
+        var s = ScarlettState.default
+        s.monitor.knobControl = true
+        #expect(!(try s.requests()).contains { $0.kind == .mem })
     }
 
     @Test func diffSendsOnlyChanges() throws {
@@ -300,5 +307,34 @@ import Testing
         s.stereoMixes![1].channels[6].pan = -0.5  // a deliberate balance stays
         let kept = try JSONDecoder().decode(ScarlettState.self, from: JSONEncoder().encode(s))
         #expect(kept.stereoMixes![1].channels[6].pan == -0.5)
+    }
+}
+
+@Suite struct MeterTests {
+    @Test func decodesLittleEndianFullScale() {
+        // Bytes as the 6i6 returned them: input 1 live, input 2 clipping, 3-4 quiet.
+        let m = Meters.decode([0x40, 0x61, 0xfe, 0xff, 0x4c, 0x00, 0x5a, 0x00, 0, 0, 0, 0])
+        #expect(m.count == 6)
+        #expect(abs(m[0] - Double(0x6140) / 65535) < 1e-9)
+        #expect(m[1] > 0.9999)
+        #expect(m[4] == 0)
+    }
+
+    @Test func sourcesMapToTheirMeters() {
+        let m = Meters(inputs: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6], mixes: [0.7, 0.8], playback: [0.9])
+        let d = DeviceModel.s6i6
+        #expect(m.level(of: .analog(2), on: d) == 0.2)
+        #expect(m.level(of: .spdif(2), on: d) == 0.6)
+        #expect(m.level(of: .mix(1), on: d) == 0.8)
+        #expect(m.level(of: .pcm(1), on: d) == 0.9)
+        #expect(m.level(of: .pcm(7), on: d) == nil)
+        #expect(m.level(of: .off, on: d) == nil)
+    }
+
+    @Test func readsAllThreeGroups() throws {
+        let t = RecordingTransport()
+        _ = try Scarlett(transport: t).readMeters(for: .s6i6)
+        #expect(t.reads.map(\.wValue) == [0x0000, 0x0001, 0x0003])
+        #expect(t.reads.allSatisfy { $0.kind == .mem && $0.unit == 0x3c })
     }
 }

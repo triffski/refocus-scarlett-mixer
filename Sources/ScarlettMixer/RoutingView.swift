@@ -19,22 +19,13 @@ struct RoutingView: View {
                 RoutingSection(title: "Computer Inputs") {
                     ForEach(0..<model.device.captureCount, id: \.self) { i in
                         GridRow {
-                            Text("\(i + 1)").frame(width: nameWidth, alignment: .leading)
+                            Text("\(i + 1)").lineLimit(1).frame(width: nameWidth, alignment: .leading)
                             SourcePicker(title: "Computer input \(i + 1)", source: model.binding(\.capture[i]),
                                          choices: model.device.sources)
                                 .labelsHidden()
                                 .fixedSize()
                                 .gridCellColumns(4)
                         }
-                    }
-                }
-
-                RoutingSection(title: "All Outputs") {
-                    GridRow {
-                        Text("Master").frame(width: nameWidth, alignment: .leading)
-                        Color.clear.frame(width: 1, height: 1)
-                        LevelRow(dB: model.binding(\.masterVolume), mute: model.binding(\.masterMute),
-                                 name: "all outputs")
                     }
                 }
             }
@@ -72,7 +63,7 @@ private struct OutputRow: View {
 
     var body: some View {
         GridRow {
-            Text(name).frame(width: nameWidth, alignment: .leading)
+            Text(name).lineLimit(1).frame(width: nameWidth, alignment: .leading)
             SourcePicker(title: model.device.outputName(index), source: model.binding(\.outputs[index].source),
                          choices: model.device.sources)
                 .labelsHidden()

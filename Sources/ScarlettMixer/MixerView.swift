@@ -152,6 +152,7 @@ private struct RoutedToBar: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
         }
+        .frame(height: 24)  // same height with or without routing chips
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
     }
@@ -193,8 +194,12 @@ private struct ChannelStripView: View {
                 .padding(.horizontal, 4)
                 .help(linked ? "Balance" : "Pan")
 
-            VerticalFader(dB: model.binding(strip.appending(path: \.level)), tint: source.tint)
-                .frame(maxHeight: .infinity)
+            HStack(spacing: 2) {
+                VerticalFader(dB: model.binding(strip.appending(path: \.level)), tint: source.tint)
+                SourceMeters(sources: linked ? [source, model.state.mixer.inputs[slot + 1]] : [source])
+                    .padding(.vertical, 9)  // match the fader track's insets
+            }
+            .frame(maxHeight: .infinity)
 
             Text(formatDB(model.state.stereoMixes![mix].channels[slot].level))
                 .font(.caption.monospacedDigit())
@@ -221,7 +226,7 @@ private struct ChannelStripView: View {
             }
         }
         .padding(8)
-        .frame(width: linked ? 112 : 96)
+        .frame(width: linked ? 108 : 100)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .opacity(source == .off ? 0.5 : 1)
     }
@@ -254,8 +259,13 @@ private struct MixStripView: View {
                     Rectangle().fill(mixColor(mix)).frame(height: 2)
                 }
             Color.clear.frame(height: 14)  // aligns the fader with the channel faders
-            VerticalFader(dB: level, tint: mixColor(mix))
-                .frame(maxHeight: .infinity)
+            HStack(spacing: 2) {
+                VerticalFader(dB: level, tint: mixColor(mix))
+                let (l, r) = ScarlettState.buses(ofStereoMix: mix)
+                SourceMeters(sources: [.mix(l), .mix(r)])
+                    .padding(.vertical, 9)
+            }
+            .frame(maxHeight: .infinity)
             Text(formatDB(level.wrappedValue))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)

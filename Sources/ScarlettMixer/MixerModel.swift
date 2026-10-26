@@ -20,10 +20,14 @@ final class MixerModel {
 
     var device: DeviceModel { state.device }
 
+    /// Live meters, kept in their own observable object so ~15 Hz updates only redraw meters.
+    let meters = MeterStore()
+
     private let controller = DeviceController()
     @ObservationIgnored private var applyTask: Task<Void, Never>?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var monitorTask: Task<Void, Never>?
+    @ObservationIgnored private var meterTask: Task<Void, Never>?
 
     init() {
         let lastModel = UserDefaults.standard.string(forKey: "lastModel").flatMap(DeviceModel.ID.init) ?? .s6i6
@@ -31,6 +35,7 @@ final class MixerModel {
         // Snapshot runs only render the UI; they leave the device alone.
         if Snapshot.directory == nil {
             monitorTask = Task { [weak self] in await self?.monitor() }
+            meterTask = Task { [weak self] in await self?.pollMeters() }
         }
     }
 
@@ -184,6 +189,19 @@ final class MixerModel {
         }
     }
 
+    private func pollMeters() async {
+        while !Task.isCancelled {
+            if connected {
+                if let m = try? await controller.meters() {
+                    meters.values = m
+                }
+            } else if meters.values != nil {
+                meters.values = nil
+            }
+            try? await Task.sleep(for: .milliseconds(66))
+        }
+    }
+
     // MARK: Persistence
 
     private static func stateURL(_ model: DeviceModel) -> URL {
@@ -202,6 +220,10 @@ final class MixerModel {
                   var state = try? JSONDecoder().decode(ScarlettState.self, from: data),
                   state.model == model.id
             else { continue }
+            // The master gain has no control in the app (MixControl only used it for dim), so a
+            // value left by an earlier build would silently cut every output.
+            state.masterVolume = 0
+            state.masterMute = false
             if state.stereoMixes == nil {
                 state.stereoMixes = ScarlettState.defaultStereoMixes(for: state.mixer.inputs,
                                                                      count: model.stereoMixCount)

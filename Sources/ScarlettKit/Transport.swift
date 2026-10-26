@@ -42,9 +42,13 @@ public protocol Transport {
 /// Collects writes in order without touching hardware. Reads return zeros.
 public final class RecordingTransport: Transport {
     public private(set) var writes: [Request] = []
+    public private(set) var reads: [Request] = []
     public init() {}
     public func write(_ request: Request) throws { writes.append(request) }
-    public func read(_ request: Request, length: Int) throws -> [UInt8] { Array(repeating: 0, count: length) }
+    public func read(_ request: Request, length: Int) throws -> [UInt8] {
+        reads.append(request)
+        return Array(repeating: 0, count: length)
+    }
 }
 
 /// Talks to a 1st-generation Scarlett over IOKit device requests on EP0.
@@ -60,24 +64,17 @@ public final class USBTransport: Transport {
 
     /// Connects to the first supported Scarlett on USB.
     public init() throws {
-        guard let match = IOServiceMatching(kIOUSBDeviceClassName) as NSMutableDictionary? else {
-            throw ScarlettError.deviceNotFound
-        }
-        match[kUSBVendorID] = Self.vendorID
-
-        var iterator: io_iterator_t = 0
-        guard IOServiceGetMatchingServices(kIOMainPortDefault, match, &iterator) == kIOReturnSuccess else {
-            throw ScarlettError.deviceNotFound
-        }
-        defer { IOObjectRelease(iterator) }
+        // USB matching needs vendor and product together (vendor alone matches nothing),
+        // so look up each supported model in turn.
         var found: (io_service_t, DeviceModel)?
-        while case let candidate = IOIteratorNext(iterator), candidate != 0 {
-            let pid = IORegistryEntryCreateCFProperty(candidate, kUSBProductID as CFString, kCFAllocatorDefault, 0)?
-                .takeRetainedValue() as? Int
-            if found == nil, let pid, let model = DeviceModel.byProductID(pid) {
-                found = (candidate, model)
-            } else {
-                IOObjectRelease(candidate)
+        for candidate in DeviceModel.all {
+            guard let match = IOServiceMatching(kIOUSBDeviceClassName) as NSMutableDictionary? else { continue }
+            match[kUSBVendorID] = Self.vendorID
+            match[kUSBProductID] = candidate.productID
+            let service = IOServiceGetMatchingService(kIOMainPortDefault, match)
+            if service != 0 {
+                found = (service, candidate)
+                break
             }
         }
         guard let (service, model) = found else { throw ScarlettError.deviceNotFound }

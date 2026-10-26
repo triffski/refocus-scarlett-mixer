@@ -173,8 +173,10 @@ private struct DeviceBadge: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Scarlett").font(.caption).foregroundStyle(.secondary)
-            Text(model.device.id.rawValue).font(.title3.weight(.bold))
-            Text("1st Gen").font(.caption).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(model.device.id.rawValue).font(.title3.weight(.bold))
+                Text("1st Gen").font(.caption).foregroundStyle(.secondary)
+            }
             HStack(spacing: 4) {
                 if model.connected, let status = model.status {
                     Text(rate(status.sampleRate)).font(.caption).foregroundStyle(.secondary)

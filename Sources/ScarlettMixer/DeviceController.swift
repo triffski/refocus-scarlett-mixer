@@ -32,6 +32,13 @@ actor DeviceController {
         try withDevice { DeviceStatus(locked: try $0.isClockLocked(), sampleRate: try $0.sampleRate()) }
     }
 
+    func meters() throws -> Meters {
+        try withDevice { s in
+            guard let model else { throw ScarlettError.deviceNotFound }
+            return try s.readMeters(for: model)
+        }
+    }
+
     func saveToHardware() throws {
         try withDevice { try $0.saveToHardware() }
     }
