@@ -73,6 +73,9 @@ struct ContentView: View {
     @State private var exporting = false
     @State private var importing = false
     @AppStorage(Zoom.key) private var savedZoom = 1.0
+    /// The zoom the window's minimum size follows. Raised only after the window has grown
+    /// (see body), lowered at once.
+    @State private var minimumZoom: Double?
 
     /// Snapshot runs use REFOCUS_ZOOM (default 1) and never read or change the saved zoom.
     private var zoom: Double {
@@ -95,12 +98,12 @@ struct ContentView: View {
         ZoomContainer(zoom: zoom) {
             HStack(spacing: 0) {
                 sidebar
-                    .frame(width: Sidebar.width)
-                    .background(Color(white: 0.105))
+                    .frame(width: Sidebar.width * zoom)
+                    .background(Sidebar.background)
                 Divider()
                 VStack(spacing: 0) {
                     HeaderBar(page: page, mix: $mix, showOutputs: $showOutputs)
-                        .frame(height: Self.titleBarHeight / zoom)
+                        .frame(height: Self.titleBarHeight)
                     Divider()
                     HStack(spacing: 0) {
                         Group {
@@ -114,7 +117,8 @@ struct ContentView: View {
                         if showOutputs || Snapshot.directory != nil {
                             Divider()
                             OutputsPanel()
-                                .frame(width: Self.monitorPanelWidth)
+                                .frame(width: Self.monitorPanelWidth * zoom)
+                                .background(Sidebar.background)
                                 .frame(maxHeight: .infinity)
                                 .transition(.move(edge: .trailing))
                         }
@@ -125,7 +129,10 @@ struct ContentView: View {
             }
         }
         .ignoresSafeArea()
-        .frame(minWidth: 880 * zoom, minHeight: 520 * zoom)
+        // Follows minimumZoom rather than the zoom: raising the minimum in the same update as
+        // the zoom makes AppKit enlarge the window mid-update, before Zoom.resizeWindow does.
+        .frame(minWidth: Zoom.minimumSize.width * (minimumZoom ?? zoom),
+               minHeight: Zoom.minimumSize.height * (minimumZoom ?? zoom))
         .background {
             // ⌘= as well as ⌘+ (the menu item), as in Safari.
             Button("") { savedZoom = Zoom.clamp(savedZoom + Zoom.step) }
@@ -134,8 +141,12 @@ struct ContentView: View {
         }
         .onAppear {
             Snapshot.run { page = $0 }
+            minimumZoom = zoom
         }
-        .onChange(of: savedZoom) { old, new in Zoom.resizeWindow(by: new / old) }
+        .onChange(of: savedZoom) { old, new in
+            if new < old { minimumZoom = new }
+            Zoom.resizeWindow(by: new / old) { minimumZoom = new }
+        }
         .onChange(of: model.device) { mix = min(mix, model.device.stereoMixCount - 1) }
         .fileExporter(isPresented: $exporting, document: PresetDocument(state: model.state),
                       contentType: .json, defaultFilename: "\(model.device.id.rawValue) preset") { _ in }
@@ -152,9 +163,9 @@ struct ContentView: View {
     }
 
     private var sidebar: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 8 * zoom) {
             // Clear of the traffic lights, which don't zoom.
-            Color.clear.frame(height: 30 / zoom)
+            Color.clear.frame(height: 30)
             DeviceBadge()
             ForEach(Page.allCases) { p in
                 ModeTile(page: p, selected: page == p) { page = p }
@@ -166,9 +177,9 @@ struct ContentView: View {
                 Divider()
                 Button("Reset to Default Setup") { model.resetToDefault() }
             } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: "square.stack").font(.title3)
-                    Text("Presets").font(.callout)
+                VStack(spacing: 4 * zoom) {
+                    Image(systemName: "square.stack").zoomedFont(.title3)
+                    Text("Presets").zoomedFont(.callout)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -176,9 +187,9 @@ struct ContentView: View {
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .foregroundStyle(.secondary)
-            .padding(.bottom, 4)
+            .padding(.bottom, 4 * zoom)
         }
-        .padding(Sidebar.padding)
+        .padding(Sidebar.padding * zoom)
     }
 }
 
@@ -190,33 +201,35 @@ private struct HeaderBar: View {
     @Binding var mix: Int
     @Binding var showOutputs: Bool
     @AppStorage("showOffChannels") private var showOffChannels = false
+    @Environment(\.zoom) private var zoom
 
     private static let titleCapHeight = Double(NSFont.preferredFont(forTextStyle: .title2).capHeight)
 
     var body: some View {
-        HeaderLayout {
-            HStack(alignment: .drawnCentre, spacing: 12) {
+        let capHeight = Self.titleCapHeight * zoom
+        HeaderLayout(gap: 16 * zoom) {
+            HStack(alignment: .drawnCentre, spacing: 12 * zoom) {
                 // Logo letters the same cap height as the title; the logo's box centred on
                 // the title's capitals, not on its line box (which includes descenders).
                 LogoView()
                     // Whole points, so the logo's edges land on pixels.
-                    .frame(width: (Self.titleCapHeight * LogoView.frameSize.width / LogoView.capHeight).rounded(),
-                           height: (Self.titleCapHeight * LogoView.frameSize.height / LogoView.capHeight).rounded())
+                    .frame(width: (capHeight * LogoView.frameSize.width / LogoView.capHeight).rounded(),
+                           height: (capHeight * LogoView.frameSize.height / LogoView.capHeight).rounded())
                     .alignmentGuide(.drawnCentre) { $0.height * LogoView.frameBoxCentre / LogoView.frameSize.height }
-                Text(page.title).font(.title2.weight(.semibold))
-                    .alignmentGuide(.drawnCentre) { $0[.firstTextBaseline] - Self.titleCapHeight / 2 }
+                Text(page.title).zoomedFont(.title2, weight: .semibold)
+                    .alignmentGuide(.drawnCentre) { $0[.firstTextBaseline] - capHeight / 2 }
             }
             if page == .mixer {
-                HStack(spacing: 6) {
+                HStack(spacing: 6 * zoom) {
                     ForEach(0..<model.device.stereoMixCount, id: \.self) { k in
                         MixTab(index: k, selected: mix == k) { mix = k }
                     }
                 }
-                .frame(maxWidth: 130 * Double(model.device.stereoMixCount))
+                .frame(maxWidth: 130 * zoom * Double(model.device.stereoMixCount))
             } else {
                 Color.clear
             }
-            HStack(spacing: 14) {
+            HStack(spacing: 14 * zoom) {
                 if page == .mixer, model.state.mixer.inputs.contains(.off) {
                     Toggle(isOn: $showOffChannels) {
                         Image(systemName: "rectangle.split.3x1")
@@ -231,7 +244,7 @@ private struct HeaderBar: View {
                 .help("Monitor")
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 14 * zoom)
         .background(Color(white: 0.14))
         .modifier(WindowDrag())
     }
@@ -281,26 +294,27 @@ private struct WindowDrag: ViewModifier {
 
 /// Large icon-over-label mode button, as in Focusrite Control 2's sidebar.
 private struct ModeTile: View {
+    @Environment(\.zoom) private var zoom
     let page: Page
     let selected: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 6) {
+            VStack(spacing: 6 * zoom) {
                 Image(systemName: page.symbol)
-                    .font(.system(size: 22, weight: .regular))
-                    .frame(height: 26)
-                Text(page.title).font(.callout)
+                    .zoomedFont(size: 22, weight: .regular)
+                    .frame(height: 26 * zoom)
+                Text(page.title).zoomedFont(.callout)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
+            .padding(.vertical, 10 * zoom)
             .foregroundStyle(selected ? .primary : .secondary)
             .background {
                 if selected {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: 8 * zoom, style: .continuous)
                         .fill(.quaternary)
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.separator))
+                        .overlay(RoundedRectangle(cornerRadius: 8 * zoom, style: .continuous).strokeBorder(.separator))
                 }
             }
             .contentShape(Rectangle())
@@ -313,29 +327,30 @@ private struct ModeTile: View {
 /// Sidebar header like Focusrite Control 2's: model, generation, sample rate, lock dot.
 private struct DeviceBadge: View {
     @Environment(MixerModel.self) private var model
+    @Environment(\.zoom) private var zoom
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Scarlett").font(.caption).foregroundStyle(.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(model.device.id.rawValue).font(.title3.weight(.bold))
-                Text("1st Gen").font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 2 * zoom) {
+            Text("Scarlett").zoomedFont(.caption).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 5 * zoom) {
+                Text(model.device.id.rawValue).zoomedFont(.title3, weight: .bold)
+                Text("1st Gen").zoomedFont(.caption).foregroundStyle(.secondary)
             }
-            HStack(spacing: 4) {
+            HStack(spacing: 4 * zoom) {
                 if model.connected, let status = model.status {
-                    Text(rate(status.sampleRate)).font(.caption).foregroundStyle(.secondary)
-                    Circle().fill(status.locked ? Color.green : Color.orange).frame(width: 6, height: 6)
+                    Text(rate(status.sampleRate)).zoomedFont(.caption).foregroundStyle(.secondary)
+                    Circle().fill(status.locked ? Color.green : Color.orange).frame(width: 6 * zoom, height: 6 * zoom)
                 } else {
                     Text(model.connected ? "Connected" : "Not connected")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Circle().fill(model.connected ? Color.green : Color.secondary).frame(width: 6, height: 6)
+                        .zoomedFont(.caption).foregroundStyle(.secondary)
+                    Circle().fill(model.connected ? Color.green : Color.secondary).frame(width: 6 * zoom, height: 6 * zoom)
                 }
             }
         }
-        .padding(Sidebar.padding)
+        .padding(Sidebar.padding * zoom)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .padding(.bottom, 6)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8 * zoom, style: .continuous))
+        .padding(.bottom, 6 * zoom)
         .accessibilityElement(children: .combine)
     }
 
@@ -367,6 +382,8 @@ struct PresetDocument: FileDocument {
 /// Sidebar sizing: just wide enough for its longest label, measured with the fonts it uses.
 enum Sidebar {
     static let padding = 8.0
+    /// Darker than the content area; the monitor panel uses it too.
+    static let background = Color(white: 0.105)
 
     static let width: Double = {
         func w(_ s: String, _ style: NSFont.TextStyle, bold: Bool = false) -> Double {

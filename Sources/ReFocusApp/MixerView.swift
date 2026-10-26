@@ -7,6 +7,7 @@ struct MixerView: View {
     @Environment(MixerModel.self) private var model
     @Binding var mix: Int
     @AppStorage("showOffChannels") private var showOffChannels = false
+    @Environment(\.zoom) private var zoom
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,17 +15,17 @@ struct MixerView: View {
             Divider()
             HStack(spacing: 0) {
                 ScrollView(.horizontal) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 6 * zoom) {
                         ForEach(visibleStrips, id: \.self) { slot in
                             ChannelStripView(mix: mix, slot: slot, switchRows: switchRows)
                         }
                     }
-                    .padding(12)
+                    .padding(12 * zoom)
                 }
                 .scrollIndicators(.visible)
                 Divider()
                 MixStripView(mix: mix, switchRows: switchRows)
-                    .padding(12)
+                    .padding(12 * zoom)
             }
         }
     }
@@ -47,6 +48,7 @@ struct MixerView: View {
 
 /// Mix tab with a colour bar, as Focusrite Control 2 shows them; sits in the header row.
 struct MixTab: View {
+    @Environment(\.zoom) private var zoom
     let index: Int
     let selected: Bool
     let action: () -> Void
@@ -54,28 +56,28 @@ struct MixTab: View {
     var body: some View {
         let color = mixColor(index)
         Button(action: action) {
-            HStack(spacing: 8) {
-                Capsule().fill(color).frame(width: 3, height: 14)
+            HStack(spacing: 8 * zoom) {
+                Capsule().fill(color).frame(width: 3 * zoom, height: 14 * zoom)
                 Text(ScarlettState.stereoMixName(index))
-                    .font(.body)
+                    .zoomedFont(.body)
                     .lineLimit(1)
                     .fixedSize()
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .frame(minWidth: 64, maxWidth: 160)
+            .padding(.horizontal, 10 * zoom)
+            .padding(.vertical, 5 * zoom)
+            .frame(minWidth: 64 * zoom, maxWidth: 160 * zoom)
             .background {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: 8 * zoom, style: .continuous)
                     .fill(selected ? color.opacity(0.18) : Color.clear)
             }
             .overlay {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(selected ? color : Color.clear, lineWidth: 1.5)
+                RoundedRectangle(cornerRadius: 8 * zoom, style: .continuous)
+                    .strokeBorder(selected ? color : Color.clear, lineWidth: 1.5 * zoom)
             }
             .overlay(alignment: .top) {
                 if !selected {
-                    Rectangle().fill(color.opacity(0.7)).frame(height: 1.5).padding(.horizontal, 2)
+                    Rectangle().fill(color.opacity(0.7)).frame(height: 1.5 * zoom).padding(.horizontal, 2 * zoom)
                 }
             }
             .contentShape(Rectangle())
@@ -90,10 +92,11 @@ private struct RoutedToBar: View {
     @Environment(MixerModel.self) private var model
     let mix: Int
     @State private var editing = false
+    @Environment(\.zoom) private var zoom
 
     var body: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 6) {
+        HStack(spacing: 8 * zoom) {
+            HStack(spacing: 6 * zoom) {
                 Text("Routed to")
                 Image(systemName: "arrow.right")
             }
@@ -104,9 +107,9 @@ private struct RoutedToBar: View {
             }
             ForEach(routed, id: \.left) { pair in
                 Text(pair.title)
-                    .font(.callout)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 3)
+                    .zoomedFont(.callout)
+                    .padding(.horizontal, 10 * zoom)
+                    .padding(.vertical, 3 * zoom)
                     .background(mixColor(mix).opacity(0.2), in: Capsule())
                     .overlay(Capsule().strokeBorder(mixColor(mix).opacity(0.6)))
             }
@@ -128,22 +131,31 @@ private struct RoutedToBar: View {
                     }
                 }
                 .formStyle(.grouped)
-                .frame(width: 260)
+                .frame(width: 260 * zoom)
             }
             Spacer()
-            Menu("Copy Mix To") {
+            Menu {
                 ForEach(0..<model.device.stereoMixCount, id: \.self) { k in
                     if k != mix {
                         Button(ScarlettState.stereoMixName(k)) { model.copyMix(from: mix, to: k) }
                     }
                 }
+            } label: {
+                // Our own label, so it follows the zoomed font.
+                HStack(spacing: 4 * zoom) {
+                    Text("Copy Mix To")
+                    Image(systemName: "chevron.down").zoomedFont(size: 9, weight: .bold)
+                }
+                .contentShape(Rectangle())
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
             .fixedSize()
         }
-        .frame(height: 24)  // same height with or without routing chips
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .frame(height: 24 * zoom)  // same height with or without routing chips
+        .padding(.horizontal, 16 * zoom)
+        .padding(.vertical, 8 * zoom)
     }
 }
 
@@ -152,8 +164,11 @@ private struct ChannelStripView: View {
     static let width = 104.0
     /// Pulls the fader up towards the pan control, closer than the strip's spacing.
     static let faderGap = -6.0
+    /// Between the M/S/PFL/Link buttons, across and down alike.
+    static let buttonSpacing = 4.0
 
     @Environment(MixerModel.self) private var model
+    @Environment(\.zoom) private var zoom
     let mix: Int
     let slot: Int
     let switchRows: Int
@@ -164,7 +179,7 @@ private struct ChannelStripView: View {
         let title = linked ? Source.pairTitle(source, model.state.mixer.inputs[slot + 1]) : source.stripTitle
         let strip: WritableKeyPath<ScarlettState, ChannelStrip> = \.stereoMixes![mix].channels[slot]
         let audible = model.state.stereoMixes![mix].isAudible(slot: slot, linked: model.state.linkedPairs)
-        VStack(spacing: 10) {
+        VStack(spacing: 10 * zoom) {
             StripHeader(tint: source.tint) {
                 Menu {
                     Picker("Input", selection: inputBinding(linked: linked)) {
@@ -176,7 +191,7 @@ private struct ChannelStripView: View {
                         Text(title.0)
                         Text(title.1)
                     }
-                    .font(.callout)
+                    .zoomedFont(.callout)
                     .frame(maxWidth: .infinity)
                 }
                 .menuStyle(.button)
@@ -184,18 +199,18 @@ private struct ChannelStripView: View {
                 .menuIndicator(.hidden)
             }
 
-            VStack(spacing: 6) {
+            VStack(spacing: 6 * zoom) {
                 if switchRows > 0 {
                     SwitchLEDs(inputs: model.switchInputs(slot: slot))
-                        .frame(height: SwitchLEDs.height(rows: switchRows), alignment: .top)
+                        .frame(height: SwitchLEDs.height(rows: switchRows) * zoom, alignment: .top)
                 }
                 PanSlider(pan: model.binding(strip.appending(path: \.pan)))
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, 4 * zoom)
                     .help(linked ? "Balance" : "Pan")
             }
-            .padding(.bottom, Self.faderGap)
+            .padding(.bottom, Self.faderGap * zoom)
 
-            HStack(spacing: 2) {
+            HStack(spacing: 2 * zoom) {
                 VerticalFader(dB: model.binding(strip.appending(path: \.level)),
                               tint: audible ? source.tint : .gray)
                 // Post-fader, so the meters show what each channel adds to the mix.
@@ -203,37 +218,39 @@ private struct ChannelStripView: View {
                              gains: (linked ? [slot, slot + 1] : [slot]).map {
                                  model.state.stereoMixes![mix].meterGain(slot: $0, linked: model.state.linkedPairs)
                              })
-                    .padding(.vertical, VerticalFader.thumbHeight / 2)  // match the fader track's insets
+                    .padding(.vertical, VerticalFader.thumbHeight * zoom / 2)  // match the fader track's insets
             }
             .frame(maxHeight: .infinity)
 
             Text(formatDB(model.state.stereoMixes![mix].channels[slot].level))
-                .font(.caption.monospacedDigit())
+                .zoomedFont(.caption, monospacedDigit: true)
                 .foregroundStyle(.secondary)
 
-            HStack(spacing: 4) {
-                StripToggle(title: "M", isOn: model.binding(strip.appending(path: \.mute)),
-                            tint: .red, help: "Mute")
-                StripToggle(title: "S", isOn: model.binding(strip.appending(path: \.solo)),
-                            tint: .solo, help: "Solo")
-            }
-            HStack(spacing: 4) {
-                StripToggle(title: "PFL", isOn: Binding(
-                    get: { model.listenSlot == slot },
-                    set: { _ in model.toggleListen(slot: slot) }),
-                            tint: .amber, help: "Pre-fade listen")
-                    .disabled(model.listenPair == nil)
-                Toggle(isOn: Binding(get: { linked }, set: { model.setLinked(slot / 2, $0) })) {
-                    Image(systemName: "link").frame(maxWidth: .infinity)
+            VStack(spacing: Self.buttonSpacing * zoom) {
+                HStack(spacing: Self.buttonSpacing * zoom) {
+                    StripToggle(title: "M", isOn: model.binding(strip.appending(path: \.mute)),
+                                tint: .red, help: "Mute")
+                    StripToggle(title: "S", isOn: model.binding(strip.appending(path: \.solo)),
+                                tint: .solo, help: "Solo")
                 }
-                .toggleStyle(GlowToggleStyle(tint: .amber))
-                .help(linked ? "Unlink" : "Link with \(slot % 2 == 0 ? "next" : "previous") channel")
+                HStack(spacing: Self.buttonSpacing * zoom) {
+                    StripToggle(title: "PFL", isOn: Binding(
+                        get: { model.listenSlot == slot },
+                        set: { _ in model.toggleListen(slot: slot) }),
+                                tint: .amber, help: "Pre-fade listen")
+                        .disabled(model.listenPair == nil)
+                    Toggle(isOn: Binding(get: { linked }, set: { model.setLinked(slot / 2, $0) })) {
+                        Image(systemName: "link").frame(maxWidth: .infinity)
+                    }
+                    .toggleStyle(GlowToggleStyle(tint: .amber))
+                    .help(linked ? "Unlink" : "Link with \(slot % 2 == 0 ? "next" : "previous") channel")
+                }
             }
         }
-        .padding(8)
-        .frame(width: Self.width)  // mono and stereo alike, so linking doesn't shift strips
+        .padding(8 * zoom)
+        .frame(width: Self.width * zoom)  // mono and stereo alike, so linking doesn't shift strips
         .background(.background.secondary)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 10 * zoom, style: .continuous))
         .opacity(source == .off ? 0.5 : 1)
     }
 
@@ -253,46 +270,49 @@ private struct ChannelStripView: View {
 
 private struct MixStripView: View {
     @Environment(MixerModel.self) private var model
+    @Environment(\.zoom) private var zoom
     let mix: Int
     let switchRows: Int
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 10 * zoom) {
             StripHeader(tint: mixColor(mix)) {
-                Text(ScarlettState.stereoMixName(mix)).font(.headline)
+                Text(ScarlettState.stereoMixName(mix)).zoomedFont(.headline)
             }
             // Aligns the fader with the channel faders, below their switches and pan.
-            VStack(spacing: 6) {
+            VStack(spacing: 6 * zoom) {
                 if switchRows > 0 {
-                    Color.clear.frame(height: SwitchLEDs.height(rows: switchRows))
+                    Color.clear.frame(height: SwitchLEDs.height(rows: switchRows) * zoom)
                 }
-                Color.clear.frame(height: 14)
+                Color.clear.frame(height: PanSlider.height * zoom)
             }
-            .padding(.bottom, ChannelStripView.faderGap)
-            HStack(spacing: 2) {
+            .padding(.bottom, ChannelStripView.faderGap * zoom)
+            HStack(spacing: 2 * zoom) {
                 VerticalFader(dB: level, tint: model.state.stereoMixes![mix].mute ? .gray : mixColor(mix))
                 let (l, r) = ScarlettState.buses(ofStereoMix: mix)
                 SourceMeters(sources: [.mix(l), .mix(r)])
-                    .padding(.vertical, VerticalFader.thumbHeight / 2)
+                    .padding(.vertical, VerticalFader.thumbHeight * zoom / 2)
             }
             .frame(maxHeight: .infinity)
             Text(formatDB(level.wrappedValue))
-                .font(.caption.monospacedDigit())
+                .zoomedFont(.caption, monospacedDigit: true)
                 .foregroundStyle(.secondary)
-            StripToggle(title: "Mute", isOn: model.binding(\.stereoMixes![mix].mute),
-                        tint: .red, help: "Mute mix")
-            // An invisible copy of the channels' second button row keeps the faders level.
-            HStack(spacing: 4) {
-                StripToggle(title: "PFL", isOn: .constant(false), tint: .clear, help: "")
-                Toggle(isOn: .constant(false)) { Image(systemName: "link").frame(maxWidth: .infinity) }
-                    .toggleStyle(GlowToggleStyle(tint: .amber))
+            VStack(spacing: ChannelStripView.buttonSpacing * zoom) {
+                StripToggle(title: "Mute", isOn: model.binding(\.stereoMixes![mix].mute),
+                            tint: .red, help: "Mute mix")
+                // An invisible copy of the channels' second button row keeps the faders level.
+                HStack(spacing: ChannelStripView.buttonSpacing * zoom) {
+                    StripToggle(title: "PFL", isOn: .constant(false), tint: .clear, help: "")
+                    Toggle(isOn: .constant(false)) { Image(systemName: "link").frame(maxWidth: .infinity) }
+                        .toggleStyle(GlowToggleStyle(tint: .amber))
+                }
+                .hidden()
             }
-            .hidden()
         }
-        .padding(8)
-        .frame(width: 110)
+        .padding(8 * zoom)
+        .frame(width: 110 * zoom)
         .background(.background.secondary)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 10 * zoom, style: .continuous))
     }
 
     private var level: Binding<Double> {
@@ -306,6 +326,7 @@ private struct MixStripView: View {
 /// vertically, with the strip's colour line underneath. Shared by channel and mix strips so
 /// their faders line up.
 private struct StripHeader<Content: View>: View {
+    @Environment(\.zoom) private var zoom
     let tint: Color
     @ViewBuilder var content: Content
 
@@ -314,15 +335,15 @@ private struct StripHeader<Content: View>: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity)
-            .frame(height: Self.height)
-            .padding(.horizontal, 8)
+            .frame(height: Self.height * zoom)
+            .padding(.horizontal, 8 * zoom)
             .background(ChannelStripView.headerBackground)  // darker header, as in Control 2
-            .padding(.horizontal, -8)
-            .padding(.top, -8)
+            .padding(.horizontal, -8 * zoom)
+            .padding(.top, -8 * zoom)
             .overlay(alignment: .bottom) {
-                Rectangle().fill(tint).frame(height: 2)
-                    .shadow(color: tint.opacity(0.9), radius: 3)
-                    .shadow(color: tint.opacity(0.45), radius: 8)
+                Rectangle().fill(tint).frame(height: 2 * zoom)
+                    .shadow(color: tint.opacity(0.9), radius: 3 * zoom)
+                    .shadow(color: tint.opacity(0.45), radius: 8 * zoom)
             }
     }
 }
@@ -332,12 +353,14 @@ private struct StripHeader<Content: View>: View {
 /// The switches belong to the hardware input, so they show the same on every mix.
 struct SwitchLEDs: View {
     @Environment(MixerModel.self) private var model
+    @Environment(\.zoom) private var zoom
     /// Analog input number for each side of the strip (nil: not an analog input).
     let inputs: [Int?]
 
     static let rowHeight = 14.0
     static let rowSpacing = 4.0
 
+    /// At 100%; scale by the zoom.
     static func height(rows: Int) -> Double {
         Double(rows) * rowHeight + Double(max(0, rows - 1)) * rowSpacing
     }
@@ -390,17 +413,17 @@ struct SwitchLEDs: View {
     }
 
     var body: some View {
-        VStack(spacing: Self.rowSpacing) {
+        VStack(spacing: Self.rowSpacing * zoom) {
             ForEach(Self.kinds(for: inputs, on: model.device), id: \.self) { kind in
                 if inputs.count == 1 {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 5 * zoom) {
                         led(kind, side: 0)
                         label(kind)
                     }
                 } else {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 5 * zoom) {
                         led(kind, side: 0)
-                        label(kind).frame(minWidth: 44)
+                        label(kind).frame(minWidth: 44 * zoom)
                         led(kind, side: 1)
                     }
                 }
@@ -411,7 +434,7 @@ struct SwitchLEDs: View {
 
     private func label(_ kind: Kind) -> some View {
         Text(kind.title)
-            .font(.system(size: 9, weight: .semibold))
+            .zoomedFont(size: 9, weight: .semibold)
             .foregroundStyle(.secondary)
             .fixedSize()
     }
@@ -422,13 +445,14 @@ struct SwitchLEDs: View {
             LED(isOn: model.binding(\.switches[i]), color: kind.color)
                 .help("Analogue \(n): \(kind.help)")
         } else {
-            Color.clear.frame(width: LED.size, height: LED.size)
+            Color.clear.frame(width: LED.size * zoom, height: LED.size * zoom)
         }
     }
 }
 
 /// A small round lamp that toggles on click and glows when lit.
 private struct LED: View {
+    @Environment(\.zoom) private var zoom
     @Binding var isOn: Bool
     let color: Color
     static let size = 9.0
@@ -437,15 +461,15 @@ private struct LED: View {
         Button { isOn.toggle() } label: {
             Circle()
                 .fill(isOn ? color : color.opacity(0.18))
-                .overlay(Circle().strokeBorder(.black.opacity(0.4), lineWidth: 0.5))
-                .shadow(color: color.opacity(isOn ? 0.9 : 0), radius: 2.5)
-                .shadow(color: color.opacity(isOn ? 0.45 : 0), radius: 6)
-                .frame(width: Self.size, height: Self.size)
-                .padding(3)  // a bigger target than the lamp
+                .overlay(Circle().strokeBorder(.black.opacity(0.4), lineWidth: 0.5 * zoom))
+                .shadow(color: color.opacity(isOn ? 0.9 : 0), radius: 2.5 * zoom)
+                .shadow(color: color.opacity(isOn ? 0.45 : 0), radius: 6 * zoom)
+                .frame(width: Self.size * zoom, height: Self.size * zoom)
+                .padding(3 * zoom)  // a bigger target than the lamp
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(-3)
+        .padding(-3 * zoom)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

@@ -66,18 +66,19 @@ struct LevelMeter: View {
     let clipped: Bool
 
     @State private var hold = PeakHold()
+    @Environment(\.zoom) private var zoom
     private var peak: Double? { hold.dB.isFinite ? hold.dB : nil }
 
     private static let floor = -60.0
     private static let clipHeight = 5.0
 
     var body: some View {
-        VStack(spacing: 2) {
-            RoundedRectangle(cornerRadius: 1.5)
+        VStack(spacing: 2 * zoom) {
+            RoundedRectangle(cornerRadius: 1.5 * zoom)
                 .fill(clipped ? Color.red : Color.black.opacity(0.35))
-                .frame(height: Self.clipHeight)
-                .shadow(color: clipped ? .red.opacity(0.95) : .clear, radius: 3)
-                .shadow(color: clipped ? .red.opacity(0.6) : .clear, radius: 7)
+                .frame(height: Self.clipHeight * zoom)
+                .shadow(color: clipped ? .red.opacity(0.95) : .clear, radius: 3 * zoom)
+                .shadow(color: clipped ? .red.opacity(0.6) : .clear, radius: 7 * zoom)
             GeometryReader { geo in
                 let h = geo.size.height
                 ZStack(alignment: .bottom) {
@@ -87,15 +88,15 @@ struct LevelMeter: View {
                         .mask(alignment: .bottom) { Rectangle().frame(height: h * fraction(level.map(Meters.dBFS))) }
                         .clipShape(Capsule())
                         .compositingGroup()
-                        .shadow(color: .green.opacity(0.9), radius: 3)  // glow, as in Control 2
-                        .shadow(color: .green.opacity(0.55), radius: 7)
+                        .shadow(color: .green.opacity(0.9), radius: 3 * zoom)  // glow, as in Control 2
+                        .shadow(color: .green.opacity(0.55), radius: 7 * zoom)
                     if let peak, peak > Self.floor {
                         Rectangle()
                             .fill(peakColor(peak))
-                            .frame(height: 2)
-                            .shadow(color: peakColor(peak).opacity(0.95), radius: 2)
-                            .shadow(color: peakColor(peak).opacity(0.6), radius: 5)
-                            .offset(y: -(h * fraction(peak) - 1))
+                            .frame(height: 2 * zoom)
+                            .shadow(color: peakColor(peak).opacity(0.95), radius: 2 * zoom)
+                            .shadow(color: peakColor(peak).opacity(0.6), radius: 5 * zoom)
+                            .offset(y: -(h * fraction(peak) - zoom))
                     }
                 }
             }
@@ -122,13 +123,14 @@ struct SourceMeters: View {
     /// Post-fader offset in dB per source (−∞ = silent); nil shows the incoming level.
     /// Clip lights always reflect the incoming signal, where clipping happens.
     var gains: [Double]? = nil
+    @Environment(\.zoom) private var zoom
 
     static let width = 14.0
 
     var body: some View {
         let store = model.meters
         // Mono and stereo groups are the same width, in one thin outline.
-        HStack(spacing: 1.5) {
+        HStack(spacing: 1.5 * zoom) {
             ForEach(Array(sources.enumerated()), id: \.offset) { i, s in
                 let g = gains.map { $0.indices.contains(i) ? $0[i] : 0 } ?? 0
                 LevelMeter(level: store.values?.level(of: s, on: model.device).map { $0 * pow(10, g / 20) },
@@ -136,9 +138,9 @@ struct SourceMeters: View {
                            clipped: store.clipped.contains(s))
             }
         }
-        .padding(2)
-        .frame(width: Self.width)
-        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+        .padding(2 * zoom)
+        .frame(width: Self.width * zoom)
+        .overlay(RoundedRectangle(cornerRadius: 3 * zoom).strokeBorder(Color.white.opacity(0.14), lineWidth: zoom))
         .contentShape(Rectangle())
         .onTapGesture { store.clearClip(sources) }
         .help(sources.contains(where: store.clipped.contains) ? "Clear clip" : "")

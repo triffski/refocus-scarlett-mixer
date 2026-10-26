@@ -51,18 +51,19 @@ func formatDB(_ dB: Double, floor: Double = -60) -> String {
 
 /// A horizontal dB slider whose bottom step means "off" (-128 dB on the device).
 struct GainSlider: View {
+    @Environment(\.zoom) private var zoom
     @Binding var dB: Double
     var floor: Double = -60
     var ceiling: Double = 6
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 10 * zoom) {
             Slider(value: sliderValue, in: (floor - 1)...ceiling)
-                .frame(minWidth: 160)
+                .frame(minWidth: 160 * zoom)
             Text(formatDB(dB, floor: floor) + " dB")
                 .monospacedDigit()
                 .foregroundStyle(dB <= offDB ? .secondary : .primary)
-                .frame(width: 72, alignment: .trailing)
+                .frame(width: 72 * zoom, alignment: .trailing)
         }
     }
 
@@ -82,33 +83,37 @@ struct VerticalFader: View {
 
     private static let offZone = 0.04
     private static let marks: [Double] = [6, 0, -6, -12, -18, -24, -30, -36, -48, -60]
+    /// At 100%; scale by the zoom.
     static let thumbHeight = 30.0
     private static let trackX = 19.0
     private static let scaleX = 50.0
 
+    @Environment(\.zoom) private var zoom
     @State private var dragStart: Double?
 
     var body: some View {
         GeometryReader { geo in
             let h = geo.size.height
-            let inset = Self.thumbHeight / 2
-            let usable = max(1, h - Self.thumbHeight)
+            let thumb = Self.thumbHeight * zoom
+            let inset = thumb / 2
+            let usable = max(1, h - thumb)
+            let trackX = Self.trackX * zoom
             let y = inset + (1 - fraction) * usable
             ZStack(alignment: .topLeading) {
                 Capsule().fill(.quaternary)
-                    .frame(width: 4, height: usable)
-                    .position(x: Self.trackX, y: h / 2)
+                    .frame(width: 4 * zoom, height: usable)
+                    .position(x: trackX, y: h / 2)
                 Capsule().fill(tint.gradient)
-                    .frame(width: 4, height: max(0, h - inset - y))
-                    .position(x: Self.trackX, y: (y + h - inset) / 2)
+                    .frame(width: 4 * zoom, height: max(0, h - inset - y))
+                    .position(x: trackX, y: (y + h - inset) / 2)
                 FaderCap()
-                    .frame(width: 34, height: Self.thumbHeight)
-                    .position(x: Self.trackX, y: y)
+                    .frame(width: 34 * zoom, height: thumb)
+                    .position(x: trackX, y: y)
                 ForEach(visibleMarks(usable: usable), id: \.self) { m in
                     Text(m > 0 ? "+\(Int(m))" : "\(Int(m))")
-                        .font(.system(size: 9).monospacedDigit())
+                        .zoomedFont(size: 9, monospacedDigit: true)
                         .foregroundStyle(.tertiary)
-                        .position(x: Self.scaleX, y: inset + (1 - fraction(for: m)) * usable)
+                        .position(x: Self.scaleX * zoom, y: inset + (1 - fraction(for: m)) * usable)
                 }
             }
             .frame(width: geo.size.width, height: h)
@@ -122,7 +127,7 @@ struct VerticalFader: View {
                 .onEnded { _ in dragStart = nil })
             .onTapGesture(count: 2) { dB = 0 }
         }
-        .frame(minWidth: 64, minHeight: 90)
+        .frame(minWidth: 64 * zoom, minHeight: 90 * zoom)
         .accessibilityElement()
         .accessibilityLabel("Level")
         .accessibilityValue(formatDB(dB) + " dB")
@@ -141,7 +146,7 @@ struct VerticalFader: View {
         var lastY = -Double.infinity
         for m in Self.marks {
             let y = (1 - fraction(for: m)) * usable
-            if y - lastY >= 12 {
+            if y - lastY >= 12 * zoom {
                 shown.append(m)
                 lastY = y
             }
@@ -170,33 +175,38 @@ struct VerticalFader: View {
 /// double-click to centre. Snaps to centre near the middle.
 struct PanSlider: View {
     @Binding var pan: Double
+    @Environment(\.zoom) private var zoom
     @State private var dragStart: Double?
 
+    /// At 100%; scale by the zoom.
+    static let height = 14.0
     private static let thumb = 12.0
 
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width
-            let usable = max(1, w - Self.thumb)
+            let thumb = Self.thumb * zoom
+            let usable = max(1, w - thumb)
             let mid = w / 2
-            let x = Self.thumb / 2 + (pan + 1) / 2 * usable
+            let cy = Self.height * zoom / 2
+            let x = thumb / 2 + (pan + 1) / 2 * usable
             ZStack(alignment: .topLeading) {
                 Capsule().fill(.quaternary)
-                    .frame(width: usable, height: 3)
-                    .position(x: mid, y: 7)
+                    .frame(width: usable, height: 3 * zoom)
+                    .position(x: mid, y: cy)
                 Capsule().fill(Color.accentColor)
-                    .frame(width: abs(x - mid), height: 3)
-                    .position(x: (x + mid) / 2, y: 7)
+                    .frame(width: abs(x - mid), height: 3 * zoom)
+                    .position(x: (x + mid) / 2, y: cy)
                 Rectangle().fill(.secondary)
-                    .frame(width: 1, height: 9)
-                    .position(x: mid, y: 7)
+                    .frame(width: zoom, height: 9 * zoom)
+                    .position(x: mid, y: cy)
                 Circle().fill(.background)
                     .overlay(Circle().strokeBorder(.separator))
-                    .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
-                    .frame(width: Self.thumb, height: Self.thumb)
-                    .position(x: x, y: 7)
+                    .shadow(color: .black.opacity(0.25), radius: 1.5 * zoom, y: zoom)
+                    .frame(width: thumb, height: thumb)
+                    .position(x: x, y: cy)
             }
-            .frame(width: w, height: 14)
+            .frame(width: w, height: Self.height * zoom)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { v in
@@ -208,7 +218,7 @@ struct PanSlider: View {
                 .onEnded { _ in dragStart = nil })
             .onTapGesture(count: 2) { pan = 0 }
         }
-        .frame(height: 14)
+        .frame(height: Self.height * zoom)
         .help(label)
         .accessibilityElement()
         .accessibilityLabel("Pan")
@@ -230,9 +240,47 @@ struct SourcePicker: View {
     let choices: [Source]
 
     var body: some View {
-        Picker(title, selection: $source) {
+        MenuPicker(title: title, selection: $source, label: source.displayName) {
             SourceMenuItems(choices: choices)
         }
+    }
+}
+
+/// A pop-up button built from a Menu, so its label follows the zoomed font (a native pop-up
+/// draws its label at a fixed size). The menu itself is the system's.
+struct MenuPicker<Value: Hashable, Items: View>: View {
+    let title: String
+    @Binding var selection: Value
+    let label: String
+    @ViewBuilder var items: Items
+    @Environment(\.zoom) private var zoom
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Menu {
+            Picker(title, selection: $selection) { items }
+                .pickerStyle(.inline)
+                .labelsHidden()
+        } label: {
+            HStack(spacing: 6 * zoom) {
+                Text(label).lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .zoomedFont(size: 9, weight: .bold)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.leading, 8 * zoom)
+            .padding(.trailing, 6 * zoom)
+            .padding(.vertical, 3 * zoom)
+            .background(Color(white: 0.36), in: RoundedRectangle(cornerRadius: 5 * zoom, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .opacity(isEnabled ? 1 : 0.45)
+        .accessibilityLabel(title)
+        .accessibilityValue(label)
     }
 }
 
@@ -272,13 +320,14 @@ struct StripToggle: View {
     /// Lit, dimly, when off; otherwise the plain grey button.
     var offTint: Color?
     var glow = 1.0
+    var large = false
     var help: String
 
     var body: some View {
         Toggle(isOn: $isOn) {
-            Text(title).font(.callout.weight(.semibold)).frame(maxWidth: .infinity)
+            Text(title).zoomedFont(.callout, weight: .semibold).frame(maxWidth: .infinity)
         }
-        .toggleStyle(GlowToggleStyle(tint: tint, offTint: offTint, glow: glow))
+        .toggleStyle(GlowToggleStyle(tint: tint, offTint: offTint, glow: glow, large: large))
         .help(help)
     }
 }
@@ -298,29 +347,31 @@ struct GlowToggleStyle: ToggleStyle {
     var offTint: Color?
     /// Scales the glow, for buttons standing on their own.
     var glow = 1.0
-    @Environment(\.controlSize) private var controlSize
+    /// Taller, like a large control (the monitor section's buttons).
+    var large = false
+    @Environment(\.zoom) private var zoom
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: controlSize == .large ? 6 : 5, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: (large ? 6 : 5) * zoom, style: .continuous)
         let lit = configuration.isOn ? tint : offTint
         let strength = (configuration.isOn ? 1.0 : 0.4) * glow
         return configuration.label
             .foregroundStyle(configuration.isOn ? Self.text(on: tint) : (offTint == nil ? .primary : .secondary))
-            .padding(.horizontal, 6)
-            .frame(minHeight: controlSize == .large ? 28 : 22)
+            .padding(.horizontal, 6 * zoom)
+            .frame(minHeight: (large ? 28 : 22) * zoom)
             .background {
                 if let lit {
                     shape.fill(lit.opacity(configuration.isOn ? 1 : 0.32))
                         .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.22), .clear],
                                                            startPoint: .top, endPoint: .center)))
-                        .shadow(color: lit.opacity(min(1, 0.55 * strength)), radius: 3 * glow.squareRoot())
-                        .shadow(color: lit.opacity(min(1, 0.26 * strength)), radius: 6.5 * glow.squareRoot())
+                        .shadow(color: lit.opacity(min(1, 0.55 * strength)), radius: 3 * glow.squareRoot() * zoom)
+                        .shadow(color: lit.opacity(min(1, 0.26 * strength)), radius: 6.5 * glow.squareRoot() * zoom)
                 } else {
                     shape.fill(Color(white: 0.36))
                         .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.08), .clear],
                                                            startPoint: .top, endPoint: .center)))
-                        .shadow(color: .black.opacity(0.3), radius: 0.5, y: 0.5)
+                        .shadow(color: .black.opacity(0.3), radius: 0.5 * zoom, y: 0.5 * zoom)
                 }
             }
             .contentShape(shape)
@@ -340,29 +391,31 @@ struct GlowToggleStyle: ToggleStyle {
 /// A chunky, dark fader cap with grip ridges and a bright centre line, like a hardware
 /// console's.
 struct FaderCap: View {
+    @Environment(\.zoom) private var zoom
+
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 4 * zoom, style: .continuous)
         ZStack {
             shape.fill(LinearGradient(colors: [Color(white: 0.34), Color(white: 0.16), Color(white: 0.26)],
                                       startPoint: .top, endPoint: .bottom))
-            VStack(spacing: 3) {
+            VStack(spacing: 3 * zoom) {
                 ridge
                 ridge
-                Rectangle().fill(Color.white.opacity(0.85)).frame(height: 1.5)
+                Rectangle().fill(Color.white.opacity(0.85)).frame(height: 1.5 * zoom)
                 ridge
                 ridge
             }
-            .padding(.horizontal, 5)
-            shape.strokeBorder(Color.black.opacity(0.6), lineWidth: 1)
-            shape.inset(by: 1).strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+            .padding(.horizontal, 5 * zoom)
+            shape.strokeBorder(Color.black.opacity(0.6), lineWidth: zoom)
+            shape.inset(by: zoom).strokeBorder(Color.white.opacity(0.12), lineWidth: zoom)
         }
-        .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
+        .shadow(color: .black.opacity(0.5), radius: 3 * zoom, y: 2 * zoom)
     }
 
     private var ridge: some View {
         VStack(spacing: 0) {
-            Rectangle().fill(Color.black.opacity(0.45)).frame(height: 1)
-            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+            Rectangle().fill(Color.black.opacity(0.45)).frame(height: zoom)
+            Rectangle().fill(Color.white.opacity(0.08)).frame(height: zoom)
         }
     }
 }

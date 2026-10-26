@@ -14,7 +14,7 @@ struct DeviceView: View {
                         Text(model.connected ? model.device.name : "Not connected")
                         if model.connected && !model.device.tested {
                             Text("Untested")
-                                .font(.caption.weight(.semibold))
+                                .zoomedFont(.caption, weight: .semibold)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 1)
                                 .background(.orange.opacity(0.25), in: Capsule())
@@ -36,23 +36,27 @@ struct DeviceView: View {
 
             Section("Clock") {
                 if !model.sampleRates.isEmpty {
-                    Picker("Sample rate", selection: Binding(
-                        get: { model.currentSampleRate ?? Double(model.status?.sampleRate ?? 48000) },
-                        set: { model.setSampleRate($0) })) {
-                        ForEach(model.sampleRates, id: \.self) { rate in
-                            Text(rate.truncatingRemainder(dividingBy: 1000) == 0
-                                 ? "\(Int(rate / 1000)) kHz" : String(format: "%.1f kHz", rate / 1000))
-                                .tag(rate)
+                    let rate = model.currentSampleRate ?? Double(model.status?.sampleRate ?? 48000)
+                    LabeledContent("Sample rate") {
+                        MenuPicker(title: "Sample rate", selection: Binding(
+                            get: { rate },
+                            set: { model.setSampleRate($0) }), label: Self.format(rate)) {
+                            ForEach(model.sampleRates, id: \.self) { rate in
+                                Text(Self.format(rate)).tag(rate)
+                            }
                         }
                     }
                 } else if let status = model.status {
                     LabeledContent("Sample rate", value: "\(status.sampleRate / 1000) kHz")
                 }
-                Picker("Sync source", selection: model.binding(\.clock)) {
-                    Text("Internal").tag(ScarlettState.ClockSource.internal)
-                    Text("S/PDIF").tag(ScarlettState.ClockSource.spdif)
-                    if model.device.adatCount > 0 {
-                        Text("ADAT").tag(ScarlettState.ClockSource.adat)
+                LabeledContent("Sync source") {
+                    MenuPicker(title: "Sync source", selection: model.binding(\.clock),
+                               label: Self.name(model.state.clock)) {
+                        Text(Self.name(.internal)).tag(ScarlettState.ClockSource.internal)
+                        Text(Self.name(.spdif)).tag(ScarlettState.ClockSource.spdif)
+                        if model.device.adatCount > 0 {
+                            Text(Self.name(.adat)).tag(ScarlettState.ClockSource.adat)
+                        }
                     }
                 }
             }
@@ -89,6 +93,19 @@ struct DeviceView: View {
         }
         .confirmationDialog("Reset to the default setup?", isPresented: $confirmReset) {
             Button("Reset", role: .destructive) { model.resetToDefault() }
+        }
+    }
+
+    private static func format(_ rate: Double) -> String {
+        rate.truncatingRemainder(dividingBy: 1000) == 0
+            ? "\(Int(rate / 1000)) kHz" : String(format: "%.1f kHz", rate / 1000)
+    }
+
+    private static func name(_ clock: ScarlettState.ClockSource) -> String {
+        switch clock {
+        case .internal: "Internal"
+        case .spdif: "S/PDIF"
+        case .adat: "ADAT"
         }
     }
 }
