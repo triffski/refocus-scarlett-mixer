@@ -1,0 +1,136 @@
+import ReFocusKit
+import SwiftUI
+
+/// Right-hand panel, as in Focusrite Control 2, with MixControl's monitor section:
+/// which outputs follow it, level, dim, mutes and front-panel knob control.
+struct OutputsPanel: View {
+    @Environment(MixerModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Monitor").font(.title3.weight(.semibold))
+
+            // Plain rows, not a lazy grid, so the buttons slide with the panel.
+            let outputs = model.device.analogOutputs
+            VStack(spacing: 6) {
+                ForEach(Array(stride(from: 0, to: outputs.count, by: 4)), id: \.self) { start in
+                    HStack(spacing: 6) {
+                        ForEach(outputs[start..<min(start + 4, outputs.count)], id: \.self) { i in
+                            StripToggle(title: "\(i + 1)", isOn: follows(i), tint: LevelDial.color(at: 1),
+                                        offTint: LevelDial.color(at: 1), glow: 1.3,
+                                        help: model.device.outputName(i))
+                        }
+                    }
+                }
+            }
+
+            // On an 18i20 with the front panel in control, mirror the hardware knob and
+            // switches (read-only), as MixControl did.
+            let knob = model.knobDrivesMonitor ? model.meters.knob : nil
+            LevelDial(dB: knob.map { .constant($0.level) } ?? model.binding(\.monitor.level))
+                .frame(width: 120, height: 120)
+                .frame(maxWidth: .infinity)
+                .disabled(model.knobDrivesMonitor)
+
+            Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+                GridRow {
+                    StripToggle(title: "Mute", isOn: knob.map { .constant($0.mute) } ?? model.binding(\.monitor.mute),
+                                tint: .red, help: "Mute")
+                    StripToggle(title: "Dim", isOn: knob.map { .constant($0.dim) } ?? model.binding(\.monitor.dim),
+                                tint: .amber, help: "−\(Int(ScarlettState.dimAmount)) dB")
+                }
+                .disabled(model.knobDrivesMonitor)
+                GridRow {
+                    StripToggle(title: "L", isOn: model.binding(\.monitor.muteLeft), tint: .red, help: "Mute left")
+                    StripToggle(title: "R", isOn: model.binding(\.monitor.muteRight), tint: .red, help: "Mute right")
+                }
+            }
+            .controlSize(.large)
+
+            if model.device.hasDigitalKnob {
+                Toggle("Front panel", isOn: Binding(
+                    get: { model.state.monitor.knobControl ?? false },
+                    set: { model.binding(\.monitor.knobControl).wrappedValue = $0 }))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+            }
+
+            Spacer()
+        }
+        .padding(16)
+    }
+
+    private func follows(_ output: Int) -> Binding<Bool> {
+        Binding(
+            get: { model.state.monitor.outputs.contains(output) },
+            set: { on in
+                var outs = Set(model.state.monitor.outputs)
+                if on { outs.insert(output) } else { outs.remove(output) }
+                model.binding(\.monitor.outputs).wrappedValue = outs.sorted()
+            })
+    }
+}
+
+/// A flat ring dial: drag up/down to change, double-click for 0 dB.
+struct LevelDial: View {
+    @Binding var dB: Double
+    var range: ClosedRange<Double> = -60...0
+
+    private static let sweep = 0.75  // 270° of arc
+    @State private var dragStart: Double?
+
+    var body: some View {
+        ZStack {
+            arc(to: 1).stroke(.quaternary, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+            arc(to: fraction)
+                .stroke(levelColor.gradient, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                .shadow(color: levelColor.opacity(0.45), radius: 3)
+                .shadow(color: levelColor.opacity(0.2), radius: 7)
+            VStack(spacing: 0) {
+                Text(formatDB(dB)).font(.title2.monospacedDigit().weight(.medium))
+                Text("dB").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(6)
+        .contentShape(Circle())
+        .gesture(DragGesture(minimumDistance: 1)
+            .onChanged { v in
+                let start = dragStart ?? fraction
+                dragStart = start
+                setFraction(start - v.translation.height / 200)
+            }
+            .onEnded { _ in dragStart = nil })
+        .onTapGesture(count: 2) { dB = 0 }
+        .accessibilityElement()
+        .accessibilityLabel("Monitor level")
+        .accessibilityValue(formatDB(dB) + " dB")
+        .accessibilityAdjustableAction { dir in
+            setFraction(fraction + (dir == .increment ? 1 : -1) / (range.upperBound - range.lowerBound))
+        }
+    }
+
+    private var fraction: Double {
+        dB < range.lowerBound ? 0 : (dB - range.lowerBound) / (range.upperBound - range.lowerBound)
+    }
+
+    /// Red at −∞ through orange and yellow to green at full level, weighted so most of the
+    /// usable range is green.
+    private var levelColor: Color { Self.color(at: fraction) }
+
+    /// Red at −∞ through to green at full level.
+    static func color(at fraction: Double) -> Color {
+        Color(hue: 0.33 * (1 - pow(1 - fraction, 2)), saturation: 0.85, brightness: 0.95)
+    }
+
+    private func setFraction(_ f: Double) {
+        let f = min(max(f, 0), 1)
+        dB = f <= 0 ? ScarlettState.gainRange.lowerBound
+            : (range.lowerBound + f * (range.upperBound - range.lowerBound)).rounded()
+    }
+
+    private func arc(to f: Double) -> some Shape {
+        Circle()
+            .trim(from: 0, to: Self.sweep * f)
+            .rotation(.degrees(135))
+    }
+}

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build ScarlettMixer and wrap it in build/Scarlett Mixer.app.
+# Build ReFocus and wrap it in build/ReFocus.app.
 #
 # Builds against the macOS 26.5 SDK: the macOS 27 SDK turns SwiftUI's @State into a macro
 # whose plugin ships only with Xcode, not the Command Line Tools. The app still gets the
@@ -13,12 +13,14 @@ if [ -d "$SDK" ] && ! xcode-select -p | grep -q Xcode.app; then
 	export SDKROOT="$SDK"
 fi
 
-swift build -c release --product ScarlettMixer
+swift build -c release --product ReFocusApp
 
-APP="build/Scarlett Mixer.app"
+APP="build/ReFocus.app"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
-cp .build/release/ScarlettMixer "$APP/Contents/MacOS/ScarlettMixer"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp .build/release/ReFocusApp "$APP/Contents/MacOS/ReFocus"
+# Made from the logo by scripts/make-icon.swift.
+cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 
 cat > "$APP/Contents/Info.plist" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -26,13 +28,15 @@ cat > "$APP/Contents/Info.plist" <<'EOF'
 <plist version="1.0">
 <dict>
 	<key>CFBundleName</key>
-	<string>Scarlett Mixer</string>
+	<string>ReFocus</string>
 	<key>CFBundleDisplayName</key>
-	<string>Scarlett Mixer</string>
+	<string>ReFocus</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>local.scarlett-6i6-control.mixer</string>
+	<string>local.refocus.app</string>
 	<key>CFBundleExecutable</key>
-	<string>ScarlettMixer</string>
+	<string>ReFocus</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

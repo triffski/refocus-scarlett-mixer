@@ -10,21 +10,21 @@ let testSwiftSettings: [SwiftSetting] = FileManager.default.fileExists(atPath: c
     : []
 
 let package = Package(
-    name: "ScarlettControl",
+    name: "ReFocus",
     platforms: [.macOS(.v14)],
     products: [
-        .library(name: "ScarlettKit", targets: ["ScarlettKit"]),
-        .executable(name: "scarlett", targets: ["scarlett"]),
-        .executable(name: "ScarlettMixer", targets: ["ScarlettMixer"]),
+        .library(name: "ReFocusKit", targets: ["ReFocusKit"]),
+        .executable(name: "refocus", targets: ["refocus"]),
+        .executable(name: "ReFocusApp", targets: ["ReFocusApp"]),
     ],
     targets: [
         .target(
-            name: "ScarlettKit",
+            name: "ReFocusKit",
             linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("CoreFoundation")]
         ),
-        .executableTarget(name: "scarlett", dependencies: ["ScarlettKit"]),
-        .executableTarget(name: "ScarlettMixer", dependencies: ["ScarlettKit"]),
-        .testTarget(name: "ScarlettKitTests", dependencies: ["ScarlettKit"],
+        .executableTarget(name: "refocus", dependencies: ["ReFocusKit"]),
+        .executableTarget(name: "ReFocusApp", dependencies: ["ReFocusKit"]),
+        .testTarget(name: "ReFocusKitTests", dependencies: ["ReFocusKit"],
                     swiftSettings: testSwiftSettings),
     ]
 )

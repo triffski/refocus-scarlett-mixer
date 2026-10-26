@@ -19,7 +19,7 @@ next=$(printf '%02d' $(( ${last:-0} + 1 )))
 out="docs/screenshots/$next-$label"
 mkdir -p "$out"
 
-SCARLETT_SNAPSHOT="$PWD/$out" SCARLETT_SNAPSHOT_SIZES="$sizes" \
-	"build/Scarlett Mixer.app/Contents/MacOS/ScarlettMixer"
+REFOCUS_SNAPSHOT="$PWD/$out" REFOCUS_SNAPSHOT_SIZES="$sizes" \
+	"build/ReFocus.app/Contents/MacOS/ReFocus"
 echo "$out"
 ls "$out"
