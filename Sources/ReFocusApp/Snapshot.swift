@@ -14,6 +14,13 @@ enum Snapshot {
         ProcessInfo.processInfo.environment["REFOCUS_SNAPSHOT"].map { URL(fileURLWithPath: $0) }
     }
 
+    /// Where the window keeps its page, mix and panel state: a separate store while
+    /// snapshotting, so stepping through the pages doesn't change what the app opens on.
+    nonisolated static var preferences: UserDefaults? {
+        ProcessInfo.processInfo.environment["REFOCUS_SNAPSHOT"] == nil
+            ? .standard : UserDefaults(suiteName: "local.refocus.app.snapshot")
+    }
+
     /// Prints the smallest height each top-level view accepts at a given width.
     static func measure(model: MixerModel) {
         func minHeight<V: View>(_ name: String, _ view: V, width: Double) {

@@ -18,6 +18,10 @@ struct MixerView: View {
                     HStack(spacing: 6 * zoom) {
                         ForEach(visibleStrips, id: \.self) { slot in
                             ChannelStripView(mix: mix, slot: slot, switchRows: switchRows)
+                                // Linking slides a strip's partner in under it, from the left;
+                                // unlinking slides it back out. Left strips sit on top.
+                                .transition(.offset(x: -(ChannelStripView.width + 6) * zoom))
+                                .zIndex(-Double(slot))
                         }
                     }
                     .padding(12 * zoom)
@@ -239,7 +243,9 @@ private struct ChannelStripView: View {
                         set: { _ in model.toggleListen(slot: slot) }),
                                 tint: .amber, help: "Pre-fade listen")
                         .disabled(model.listenPair == nil)
-                    Toggle(isOn: Binding(get: { linked }, set: { model.setLinked(slot / 2, $0) })) {
+                    Toggle(isOn: Binding(get: { linked }, set: { on in
+                        withAnimation(.smooth(duration: 0.3)) { model.setLinked(slot / 2, on) }
+                    })) {
                         Image(systemName: "link").frame(maxWidth: .infinity)
                     }
                     .toggleStyle(GlowToggleStyle(tint: .amber))

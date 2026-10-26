@@ -70,9 +70,12 @@ enum Page: String, CaseIterable, Identifiable {
 
 struct ContentView: View {
     @Environment(MixerModel.self) private var model
-    @SceneStorage("page") private var page: Page = .mixer
-    @SceneStorage("mix") private var mix = 0
-    @SceneStorage("showOutputs") private var showOutputs = true
+    // App preferences rather than SceneStorage: scene state is restored only after the
+    // window first appears, so it opened with the defaults and then changed (the monitor
+    // panel sliding shut, with its button left lit).
+    @AppStorage("page", store: Snapshot.preferences) private var page: Page = .mixer
+    @AppStorage("mix", store: Snapshot.preferences) private var mix = 0
+    @AppStorage("showOutputs", store: Snapshot.preferences) private var showOutputs = true
     @State private var exporting = false
     @State private var importing = false
     @State private var confirmSave = false
