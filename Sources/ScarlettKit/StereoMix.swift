@@ -49,6 +49,20 @@ public struct StereoMix: Codable, Equatable, Sendable {
                  || strip.level <= ScarlettState.gainRange.lowerBound)
     }
 
+    /// What a channel meter should show after its fader, as a dB offset to the incoming
+    /// level: the fader, plus balance for a linked pair's side; −∞ when the channel can't be
+    /// heard in this mix. Mono pan is left out (it moves the signal, it doesn't attenuate
+    /// it), as is the mix master level, which the mix's own meters show.
+    public func meterGain(slot: Int, linked: [Bool]) -> Double {
+        guard isAudible(slot: slot, linked: linked) else { return -.infinity }
+        let pair = slot / 2
+        let isLinked = pair < linked.count && linked[pair]
+        guard isLinked else { return channels[slot].level }
+        let g = busGains(slot: slot, linked: linked)
+        let side = slot % 2 == 0 ? g.left : g.right
+        return side <= ScarlettState.gainRange.lowerBound ? -.infinity : side - (level ?? 0)
+    }
+
     public func busGains(slot: Int, linked: [Bool]) -> (left: Double, right: Double) {
         let off = ScarlettState.gainRange.lowerBound
         let pair = slot / 2

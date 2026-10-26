@@ -180,7 +180,11 @@ private struct ChannelStripView: View {
             HStack(spacing: 2) {
                 VerticalFader(dB: model.binding(strip.appending(path: \.level)),
                               tint: audible ? source.tint : .gray)
-                SourceMeters(sources: linked ? [source, model.state.mixer.inputs[slot + 1]] : [source])
+                // Post-fader, so the meters show what each channel adds to the mix.
+                SourceMeters(sources: linked ? [source, model.state.mixer.inputs[slot + 1]] : [source],
+                             gains: (linked ? [slot, slot + 1] : [slot]).map {
+                                 model.state.stereoMixes![mix].meterGain(slot: $0, linked: model.state.linkedPairs)
+                             })
                     .padding(.vertical, VerticalFader.thumbHeight / 2)  // match the fader track's insets
             }
             .frame(maxHeight: .infinity)

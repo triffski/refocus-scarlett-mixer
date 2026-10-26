@@ -197,7 +197,7 @@ final class MixerModel {
         while !Task.isCancelled {
             if connected {
                 if let m = try? await controller.meters() {
-                    meters.ingest(m, device: device, interval: 0.066)
+                    meters.ingest(m, device: device)
                 }
                 // The knob changes slowly; read it at a third of the meter rate.
                 if knobDrivesMonitor, tick % 3 == 0 {

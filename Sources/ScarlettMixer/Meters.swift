@@ -3,57 +3,70 @@ import Observation
 import ScarlettKit
 import SwiftUI
 
-/// Live meter values plus held peaks and latched clips, per source. Clips persist across
-/// mix tabs until clicked, as MixControl's red overload lights did.
+/// Live meter values and latched clips, per source. Clips persist across mix tabs until
+/// clicked, as MixControl's red overload lights did. Peak hold lives in each meter, on the
+/// level it displays.
 @MainActor
 @Observable
 final class MeterStore {
     var values: Meters?
     /// The 18i20's hardware knob, while the front panel controls the monitor.
     var knob: MonitorKnob?
-    private(set) var peaks: [Source: Double] = [:]  // held peak, dBFS
     private(set) var clipped: Set<Source> = []
+    /// Bumped on every poll so meters advance their peak hold even when levels are steady.
+    private(set) var tick = 0
 
-    @ObservationIgnored private var peakTimes: [Source: Date] = [:]
-
-    static let holdTime = 1.5          // seconds a peak is held
-    static let fallRate = 20.0         // dB per second after the hold
     /// Linear peak treated as an over (the 6i6 read 0xfffe while clipping).
     static let clipLevel = 0.9995
 
-    func ingest(_ m: Meters, device: DeviceModel, now: Date = .now, interval: Double) {
+    func ingest(_ m: Meters, device: DeviceModel) {
         values = m
+        tick &+= 1
         for source in device.sources where source != .off {
-            guard let v = m.level(of: source, on: device) else { continue }
-            let dB = Meters.dBFS(v)
-            let held = peaks[source] ?? -.infinity
-            if dB >= held {
-                peaks[source] = dB
-                peakTimes[source] = now
-            } else if now.timeIntervalSince(peakTimes[source] ?? now) > Self.holdTime {
-                peaks[source] = max(dB, held - Self.fallRate * interval)
-            }
-            if v >= Self.clipLevel { clipped.insert(source) }
+            if let v = m.level(of: source, on: device), v >= Self.clipLevel { clipped.insert(source) }
         }
     }
 
     func clear() {
         values = nil
         knob = nil
-        peaks = [:]
-        peakTimes = [:]
     }
 
     func clearClip(_ sources: [Source]) { clipped.subtract(sources) }
     func clearAllClips() { clipped = [] }
 }
 
+/// Peak hold on a displayed level: rises at once, holds, then falls. Because it follows what
+/// the meter shows, moving a fader leaves the old peak in place until it falls away.
+struct PeakHold {
+    static let holdTime = 1.5   // seconds a peak is held
+    static let fallRate = 20.0  // dB per second after the hold
+
+    private(set) var dB = -Double.infinity
+    private var heldAt = Date.distantPast
+    private var lastUpdate: Date?
+
+    mutating func update(_ level: Double, now: Date = .now) {
+        let interval = lastUpdate.map { now.timeIntervalSince($0) } ?? 0
+        lastUpdate = now
+        if level >= dB {
+            dB = level
+            heldAt = now
+        } else if now.timeIntervalSince(heldAt) > Self.holdTime {
+            dB = max(level, dB - Self.fallRate * interval)
+        }
+    }
+}
+
 /// Vertical peak meter, −60...0 dBFS, green to yellow to red like Focusrite Control 2's,
 /// with a held-peak line and a clip light on top.
 struct LevelMeter: View {
     let level: Double?    // linear 0...1; nil when the device has no meter for this source
-    let peak: Double?     // held peak, dBFS
+    let tick: Int         // advances the peak hold once per meter poll
     let clipped: Bool
+
+    @State private var hold = PeakHold()
+    private var peak: Double? { hold.dB.isFinite ? hold.dB : nil }
 
     private static let floor = -60.0
     private static let clipHeight = 5.0
@@ -89,6 +102,7 @@ struct LevelMeter: View {
         }
         .opacity(level == nil ? 0.3 : 1)
         .accessibilityHidden(true)
+        .onChange(of: tick) { hold.update(level.map(Meters.dBFS) ?? -.infinity) }
     }
 
     private func fraction(_ dB: Double?) -> Double {
@@ -105,6 +119,9 @@ struct LevelMeter: View {
 struct SourceMeters: View {
     @Environment(MixerModel.self) private var model
     let sources: [Source]
+    /// Post-fader offset in dB per source (−∞ = silent); nil shows the incoming level.
+    /// Clip lights always reflect the incoming signal, where clipping happens.
+    var gains: [Double]? = nil
 
     static let width = 14.0
 
@@ -112,9 +129,10 @@ struct SourceMeters: View {
         let store = model.meters
         // Mono and stereo groups are the same width, in one thin outline.
         HStack(spacing: 1.5) {
-            ForEach(Array(sources.enumerated()), id: \.offset) { _, s in
-                LevelMeter(level: store.values?.level(of: s, on: model.device),
-                           peak: store.peaks[s],
+            ForEach(Array(sources.enumerated()), id: \.offset) { i, s in
+                let g = gains.map { $0.indices.contains(i) ? $0[i] : 0 } ?? 0
+                LevelMeter(level: store.values?.level(of: s, on: model.device).map { $0 * pow(10, g / 20) },
+                           tick: store.tick,
                            clipped: store.clipped.contains(s))
             }
         }

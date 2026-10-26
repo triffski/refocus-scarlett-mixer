@@ -357,3 +357,28 @@ import Testing
         #expect(t.reads.map(\.wValue) == [0x0004])
     }
 }
+
+@Suite struct MeterGainTests {
+    private func mix(_ strips: [ChannelStrip], level: Double = 0) -> StereoMix {
+        StereoMix(level: level, channels: strips + Array(repeating: ChannelStrip(), count: 18 - strips.count))
+    }
+    private let unlinked = Array(repeating: false, count: 9)
+
+    @Test func monoFollowsFaderNotPanOrMixLevel() {
+        let m = mix([ChannelStrip(level: -45, pan: 0.7)], level: -6)
+        #expect(m.meterGain(slot: 0, linked: unlinked) == -45)
+    }
+
+    @Test func silentChannelsShowNothing() {
+        #expect(mix([ChannelStrip(level: 0, mute: true)]).meterGain(slot: 0, linked: unlinked) == -.infinity)
+        #expect(mix([ChannelStrip()]).meterGain(slot: 0, linked: unlinked) == -.infinity)  // fader at off
+    }
+
+    @Test func linkedSidesIncludeBalance() {
+        var links = unlinked
+        links[0] = true
+        let m = mix([ChannelStrip(level: -8, pan: 0.5), ChannelStrip()], level: -6)
+        #expect(abs(m.meterGain(slot: 0, linked: links) - (-8 + 20 * log10(0.5))) < 0.001)
+        #expect(abs(m.meterGain(slot: 1, linked: links) - -8) < 0.001)
+    }
+}
