@@ -195,13 +195,16 @@ private struct HeaderBar: View {
 
     var body: some View {
         HeaderLayout {
-            HStack(spacing: 12) {
-                // Logo letters the same cap height as the title, centred on it.
+            HStack(alignment: .drawnCentre, spacing: 12) {
+                // Logo letters the same cap height as the title; the logo's box centred on
+                // the title's capitals, not on its line box (which includes descenders).
                 LogoView()
                     // Whole points, so the logo's edges land on pixels.
                     .frame(width: (Self.titleCapHeight * LogoView.frameSize.width / LogoView.capHeight).rounded(),
                            height: (Self.titleCapHeight * LogoView.frameSize.height / LogoView.capHeight).rounded())
+                    .alignmentGuide(.drawnCentre) { $0.height * LogoView.frameBoxCentre / LogoView.frameSize.height }
                 Text(page.title).font(.title2.weight(.semibold))
+                    .alignmentGuide(.drawnCentre) { $0[.firstTextBaseline] - Self.titleCapHeight / 2 }
             }
             if page == .mixer {
                 HStack(spacing: 6) {
@@ -256,6 +259,14 @@ private struct HeaderLayout: Layout {
         let x = min(max(bounds.midX, left + width / 2), right - width / 2)
         middle.place(at: CGPoint(x: x, y: bounds.midY), anchor: .center, proposal: room)
     }
+}
+
+private extension VerticalAlignment {
+    /// The middle of what is drawn: capitals for text, the box for the logo.
+    enum DrawnCentre: AlignmentID {
+        static func defaultValue(in d: ViewDimensions) -> CGFloat { d[VerticalAlignment.center] }
+    }
+    static let drawnCentre = VerticalAlignment(DrawnCentre.self)
 }
 
 private struct WindowDrag: ViewModifier {

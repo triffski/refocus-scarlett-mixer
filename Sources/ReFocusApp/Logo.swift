@@ -14,6 +14,8 @@ struct LogoView: View {
     nonisolated static let frameSize = CGSize(width: size.width + 2 * margin, height: size.height + 2 * margin)
     /// Baseline, measured from the top of the frame.
     nonisolated static let frameBaseline = margin + baseline
+    /// Middle of the outlined box, measured from the top of the frame.
+    nonisolated static let frameBoxCentre = margin + size.height / 2
 
     @Environment(\.displayScale) private var displayScale
 

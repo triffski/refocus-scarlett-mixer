@@ -150,6 +150,8 @@ private struct RoutedToBar: View {
 private struct ChannelStripView: View {
     static let headerBackground = Color(white: 0.095)
     static let width = 104.0
+    /// Pulls the fader up towards the pan control, closer than the strip's spacing.
+    static let faderGap = -6.0
 
     @Environment(MixerModel.self) private var model
     let mix: Int
@@ -182,14 +184,16 @@ private struct ChannelStripView: View {
                 .menuIndicator(.hidden)
             }
 
-            PanSlider(pan: model.binding(strip.appending(path: \.pan)))
-                .padding(.horizontal, 4)
-                .help(linked ? "Balance" : "Pan")
-
-            if switchRows > 0 {
-                SwitchLEDs(inputs: model.switchInputs(slot: slot))
-                    .frame(height: SwitchLEDs.height(rows: switchRows), alignment: .top)
+            VStack(spacing: 6) {
+                if switchRows > 0 {
+                    SwitchLEDs(inputs: model.switchInputs(slot: slot))
+                        .frame(height: SwitchLEDs.height(rows: switchRows), alignment: .top)
+                }
+                PanSlider(pan: model.binding(strip.appending(path: \.pan)))
+                    .padding(.horizontal, 4)
+                    .help(linked ? "Balance" : "Pan")
             }
+            .padding(.bottom, Self.faderGap)
 
             HStack(spacing: 2) {
                 VerticalFader(dB: model.binding(strip.appending(path: \.level)),
@@ -257,11 +261,14 @@ private struct MixStripView: View {
             StripHeader(tint: mixColor(mix)) {
                 Text(ScarlettState.stereoMixName(mix)).font(.headline)
             }
-            // Aligns the fader with the channel faders, below their pan and switches.
-            Color.clear.frame(height: 14)
-            if switchRows > 0 {
-                Color.clear.frame(height: SwitchLEDs.height(rows: switchRows))
+            // Aligns the fader with the channel faders, below their switches and pan.
+            VStack(spacing: 6) {
+                if switchRows > 0 {
+                    Color.clear.frame(height: SwitchLEDs.height(rows: switchRows))
+                }
+                Color.clear.frame(height: 14)
             }
+            .padding(.bottom, ChannelStripView.faderGap)
             HStack(spacing: 2) {
                 VerticalFader(dB: level, tint: model.state.stereoMixes![mix].mute ? .gray : mixColor(mix))
                 let (l, r) = ScarlettState.buses(ofStereoMix: mix)
@@ -353,6 +360,15 @@ struct SwitchLEDs: View {
             }
         }
 
+        /// As the hardware's front-panel LEDs.
+        var color: Color {
+            switch self {
+            case .instrument: .green
+            case .pad: .red
+            case .highGain: .amber
+            }
+        }
+
         var help: String {
             switch self {
             case .instrument: "Instrument (Hi-Z)"
@@ -403,7 +419,7 @@ struct SwitchLEDs: View {
     @ViewBuilder
     private func led(_ kind: Kind, side: Int) -> some View {
         if let n = inputs[side], let i = Self.index(of: kind, input: n, on: model.device) {
-            LED(isOn: model.binding(\.switches[i]))
+            LED(isOn: model.binding(\.switches[i]), color: kind.color)
                 .help("Analogue \(n): \(kind.help)")
         } else {
             Color.clear.frame(width: LED.size, height: LED.size)
@@ -414,16 +430,16 @@ struct SwitchLEDs: View {
 /// A small round lamp that toggles on click and glows when lit.
 private struct LED: View {
     @Binding var isOn: Bool
+    let color: Color
     static let size = 9.0
-    private static let color = Color.amber
 
     var body: some View {
         Button { isOn.toggle() } label: {
             Circle()
-                .fill(isOn ? Self.color : Self.color.opacity(0.18))
+                .fill(isOn ? color : color.opacity(0.18))
                 .overlay(Circle().strokeBorder(.black.opacity(0.4), lineWidth: 0.5))
-                .shadow(color: Self.color.opacity(isOn ? 0.9 : 0), radius: 2.5)
-                .shadow(color: Self.color.opacity(isOn ? 0.45 : 0), radius: 6)
+                .shadow(color: color.opacity(isOn ? 0.9 : 0), radius: 2.5)
+                .shadow(color: color.opacity(isOn ? 0.45 : 0), radius: 6)
                 .frame(width: Self.size, height: Self.size)
                 .padding(3)  // a bigger target than the lamp
                 .contentShape(Rectangle())
