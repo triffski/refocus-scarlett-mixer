@@ -171,42 +171,73 @@ struct VerticalFader: View {
     }
 }
 
-/// Compact pan control: -1 (L) ... 1 (R). Fills outward from the centre; drag to move,
-/// double-click to centre. Snaps to centre near the middle.
+/// Compact pan control: -1 (L) ... 1 (R), with L and R at the ends and the value between
+/// them ("C", "L 30"). Fills outward from the centre; drag to move, double-click to centre.
+/// Snaps to centre near the middle.
 struct PanSlider: View {
     @Binding var pan: Double
     @Environment(\.zoom) private var zoom
     @State private var dragStart: Double?
 
-    /// At 100%; scale by the zoom.
-    static let height = 14.0
-    private static let thumb = 12.0
+    /// At 100%, track and labels; scale by the zoom.
+    static let height = trackHeight + 1 + labelHeight
+    private static let trackHeight = 14.0
+    private static let labelHeight = 10.0
+    private static let thumb = 13.0
 
     var body: some View {
+        VStack(spacing: zoom) {
+            track
+            HStack(spacing: 0) {
+                Text("L")
+                Spacer(minLength: 0)
+                Text(shortLabel).foregroundStyle(abs(pan) < 0.02 ? .tertiary : .secondary)
+                Spacer(minLength: 0)
+                Text("R")
+            }
+            .zoomedFont(size: 8.5, weight: .semibold, monospacedDigit: true)
+            .foregroundStyle(.tertiary)
+            .frame(height: Self.labelHeight * zoom)
+        }
+        .frame(height: Self.height * zoom)
+        .help(label)
+        .accessibilityElement()
+        .accessibilityLabel("Pan")
+        .accessibilityValue(label)
+        .accessibilityAdjustableAction { dir in
+            pan = min(max(pan + (dir == .increment ? 0.1 : -0.1), -1), 1)
+        }
+    }
+
+    private var track: some View {
         GeometryReader { geo in
             let w = geo.size.width
             let thumb = Self.thumb * zoom
             let usable = max(1, w - thumb)
             let mid = w / 2
-            let cy = Self.height * zoom / 2
+            let cy = Self.trackHeight * zoom / 2
             let x = thumb / 2 + (pan + 1) / 2 * usable
             ZStack(alignment: .topLeading) {
                 Capsule().fill(.quaternary)
-                    .frame(width: usable, height: 3 * zoom)
+                    .frame(width: w, height: 3 * zoom)
                     .position(x: mid, y: cy)
                 Capsule().fill(Color.accentColor)
                     .frame(width: abs(x - mid), height: 3 * zoom)
                     .position(x: (x + mid) / 2, y: cy)
+                    .shadow(color: Color.accentColor.opacity(0.6), radius: 2 * zoom)
                 Rectangle().fill(.secondary)
                     .frame(width: zoom, height: 9 * zoom)
                     .position(x: mid, y: cy)
-                Circle().fill(.background)
-                    .overlay(Circle().strokeBorder(.separator))
-                    .shadow(color: .black.opacity(0.25), radius: 1.5 * zoom, y: zoom)
+                // A light knob, so the position reads at a glance on the dark strip.
+                Circle()
+                    .fill(LinearGradient(colors: [Color(white: 0.95), Color(white: 0.72)],
+                                         startPoint: .top, endPoint: .bottom))
+                    .overlay(Circle().strokeBorder(Color.black.opacity(0.45), lineWidth: 0.5 * zoom))
+                    .shadow(color: .black.opacity(0.4), radius: 1.5 * zoom, y: zoom)
                     .frame(width: thumb, height: thumb)
                     .position(x: x, y: cy)
             }
-            .frame(width: w, height: Self.height * zoom)
+            .frame(width: w, height: Self.trackHeight * zoom)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { v in
@@ -218,14 +249,12 @@ struct PanSlider: View {
                 .onEnded { _ in dragStart = nil })
             .onTapGesture(count: 2) { pan = 0 }
         }
-        .frame(height: Self.height * zoom)
-        .help(label)
-        .accessibilityElement()
-        .accessibilityLabel("Pan")
-        .accessibilityValue(label)
-        .accessibilityAdjustableAction { dir in
-            pan = min(max(pan + (dir == .increment ? 0.1 : -0.1), -1), 1)
-        }
+        .frame(height: Self.trackHeight * zoom)
+    }
+
+    /// "C", or the side and percentage ("L 30").
+    private var shortLabel: String {
+        abs(pan) < 0.02 ? "C" : "\(pan < 0 ? "L" : "R") \(Int((abs(pan) * 100).rounded()))"
     }
 
     private var label: String {

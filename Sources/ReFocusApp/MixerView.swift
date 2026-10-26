@@ -17,7 +17,7 @@ struct MixerView: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 6 * zoom) {
                         ForEach(visibleStrips, id: \.self) { slot in
-                            ChannelStripView(mix: mix, slot: slot, switchRows: switchRows)
+                            ChannelStripView(mix: mix, slot: slot, switchRow: switchRow)
                                 // Linking slides a strip's partner in under it, from the left;
                                 // unlinking slides it back out. Left strips sit on top.
                                 .transition(.offset(x: -(ChannelStripView.width + 6) * zoom))
@@ -28,16 +28,16 @@ struct MixerView: View {
                 }
                 .scrollIndicators(.visible)
                 Divider()
-                MixStripView(mix: mix, switchRows: switchRows)
+                MixStripView(mix: mix, switchRow: switchRow)
                     .padding(12 * zoom)
             }
         }
     }
 
-    /// Every strip reserves room for the most switch rows any visible strip needs, so the
+    /// Every strip keeps a line for input switches when any visible strip has some, so the
     /// faders stay level.
-    private var switchRows: Int {
-        visibleStrips.map { SwitchLEDs.kinds(for: model.switchInputs(slot: $0), on: model.device).count }.max() ?? 0
+    private var switchRow: Bool {
+        visibleStrips.contains { !StripSwitches.kinds(for: model.switchInputs(slot: $0), on: model.device).isEmpty }
     }
 
     /// First slot of every visible strip: one per linked pair, one per unlinked slot.
@@ -149,9 +149,8 @@ private struct RoutedToBar: View {
 private struct ChannelStripView: View {
     static let headerBackground = Color(white: 0.095)
     static let width = 104.0
-    /// Pulls the fader up towards the pan control, closer than the strip's spacing.
-    static let faderGap = -6.0
-    static let chevronWidth = 12.0
+    /// Room above and below the pan control, beyond the strip's spacing.
+    static let panSpace = 6.0
     /// Between the M/S/PFL/Link buttons, across and down alike.
     static let buttonSpacing = 4.0
 
@@ -159,7 +158,7 @@ private struct ChannelStripView: View {
     @Environment(\.zoom) private var zoom
     let mix: Int
     let slot: Int
-    let switchRows: Int
+    let switchRow: Bool
     @State private var editingName = false
 
     var body: some View {
@@ -172,47 +171,43 @@ private struct ChannelStripView: View {
         let audible = model.state.stereoMixes![mix].isAudible(slot: slot, linked: model.state.linkedPairs)
         VStack(spacing: 10 * zoom) {
             StripHeader(tint: source.tint) {
-                HStack(spacing: 0) {
-                    // Balances the chevron, so the name stays centred on the strip.
-                    Color.clear.frame(width: Self.chevronWidth * zoom)
-                    // One line ("Playback 11–12").
-                    InlineName(name: model.state.channelNames[slot], placeholder: sourceTitle,
-                               style: .subheadline, size: 10.5, editing: $editingName) {
-                        model.rename(slot: slot, to: $0)
-                    }
-                    .help(model.state.channelNames[slot] == nil ? "" : sourceTitle)
-                    Menu {
-                        Button("Rename…") { editingName = true }
-                        Divider()
-                        Picker("Input", selection: inputBinding(linked: linked)) {
-                            SourceMenuItems(choices: model.device.mixerInputSources)
-                        }
-                        .pickerStyle(.inline)
-                    } label: {
-                        Image(systemName: "chevron.down")
-                            .zoomedFont(size: 9, weight: .bold)
-                            .foregroundStyle(.secondary)
-                            .frame(width: Self.chevronWidth * zoom, height: 24 * zoom)
-                            .contentShape(Rectangle())
-                    }
-                    .menuStyle(.button)
-                    .buttonStyle(.plain)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .help("Input")
+                // One line ("Playback 11–12"), the full width of the strip.
+                InlineName(name: model.state.channelNames[slot], placeholder: sourceTitle,
+                           style: .subheadline, size: 10.5, editing: $editingName) {
+                    model.rename(slot: slot, to: $0)
                 }
+                .help(model.state.channelNames[slot] == nil ? "" : sourceTitle)
+            }
+            // The input menu: a small round button sitting on the colour line, under the name.
+            .overlay(alignment: .bottom) {
+                Menu {
+                    Button("Rename…") { editingName = true }
+                    Divider()
+                    Picker("Input", selection: inputBinding(linked: linked)) {
+                        SourceMenuItems(choices: model.device.mixerInputSources)
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .zoomedFont(size: 8, weight: .bold)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 14 * zoom, height: 14 * zoom)
+                        .background(Self.headerBackground, in: Circle())
+                        .overlay(Circle().strokeBorder(source.tint, lineWidth: 1.5 * zoom))
+                        .contentShape(Circle())
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Input")
+                .offset(y: 6 * zoom)  // centred on the 2 pt line at the header's foot
             }
 
-            VStack(spacing: 6 * zoom) {
-                if switchRows > 0 {
-                    SwitchLEDs(inputs: model.switchInputs(slot: slot))
-                        .frame(height: SwitchLEDs.height(rows: switchRows) * zoom, alignment: .top)
-                }
-                PanSlider(pan: model.binding(strip.appending(path: \.pan)))
-                    .padding(.horizontal, 4 * zoom)
-                    .help(linked ? "Balance" : "Pan")
-            }
-            .padding(.bottom, Self.faderGap * zoom)
+            // As wide as the colour line above it.
+            PanSlider(pan: model.binding(strip.appending(path: \.pan)))
+                .help(linked ? "Balance" : "Pan")
+                .padding(.vertical, Self.panSpace * zoom)
 
             HStack(spacing: 2 * zoom) {
                 VerticalFader(dB: model.binding(strip.appending(path: \.level)),
@@ -251,6 +246,10 @@ private struct ChannelStripView: View {
                     .toggleStyle(GlowToggleStyle(tint: .amber))
                     .help(linked ? "Unlink" : "Link with \(slot % 2 == 0 ? "next" : "previous") channel")
                 }
+                if switchRow {
+                    StripSwitches(inputs: model.switchInputs(slot: slot))
+                        .frame(height: StripSwitches.height * zoom)
+                }
             }
         }
         .padding(8 * zoom)
@@ -278,7 +277,7 @@ private struct MixStripView: View {
     @Environment(MixerModel.self) private var model
     @Environment(\.zoom) private var zoom
     let mix: Int
-    let switchRows: Int
+    let switchRow: Bool
     @State private var editingName = false
 
     var body: some View {
@@ -291,14 +290,9 @@ private struct MixStripView: View {
                 }
                 .help(model.state.mixName(mix) == defaultName ? "" : defaultName)
             }
-            // Aligns the fader with the channel faders, below their switches and pan.
-            VStack(spacing: 6 * zoom) {
-                if switchRows > 0 {
-                    Color.clear.frame(height: SwitchLEDs.height(rows: switchRows) * zoom)
-                }
-                Color.clear.frame(height: PanSlider.height * zoom)
-            }
-            .padding(.bottom, ChannelStripView.faderGap * zoom)
+            // Aligns the fader with the channel faders, below their pan.
+            Color.clear.frame(height: PanSlider.height * zoom)
+                .padding(.vertical, ChannelStripView.panSpace * zoom)
             HStack(spacing: 2 * zoom) {
                 VerticalFader(dB: level, tint: model.state.stereoMixes![mix].mute ? .gray : mixColor(mix))
                 let (l, r) = ScarlettState.buses(ofStereoMix: mix)
@@ -319,6 +313,9 @@ private struct MixStripView: View {
                         .toggleStyle(GlowToggleStyle(tint: .amber))
                 }
                 .hidden()
+                if switchRow {
+                    Color.clear.frame(height: StripSwitches.height * zoom)
+                }
             }
         }
         .padding(8 * zoom)
@@ -360,30 +357,8 @@ private struct StripHeader<Content: View>: View {
     }
 }
 
-/// The analog input switches (Inst, Pad, Hi Gain) of a strip's source, as clickable LEDs:
-/// one per row on a mono strip, left and right either side of the name on a linked pair.
-/// The switches belong to the hardware input, so they show the same on every mix.
-struct SwitchLEDs: View {
-    @Environment(MixerModel.self) private var model
-    @Environment(\.zoom) private var zoom
-    /// Analog input number for each side of the strip (nil: not an analog input).
-    let inputs: [Int?]
-
-    static let rowHeight = 14.0
-    static let rowSpacing = 4.0
-
-    /// At 100%; scale by the zoom.
-    static func height(rows: Int) -> Double {
-        Double(rows) * rowHeight + Double(max(0, rows - 1)) * rowSpacing
-    }
-
-    /// The kinds of switch any of `inputs` has, in a fixed order.
-    static func kinds(for inputs: [Int?], on device: DeviceModel) -> [Kind] {
-        Kind.allCases.filter { kind in
-            inputs.contains { n in n.map { index(of: kind, input: $0, on: device) != nil } ?? false }
-        }
-    }
-
+/// The analog input switches (Inst, Pad, Hi Gain) the model has.
+enum InputSwitch {
     enum Kind: CaseIterable {
         case instrument, pad, highGain
 
@@ -424,36 +399,50 @@ struct SwitchLEDs: View {
         device.switches.firstIndex { $0.input == input && kind.matches($0) }
     }
 
+    /// Analog inputs with at least one switch, in order.
+    static func inputs(on device: DeviceModel) -> [Int] {
+        Array(Set(device.switches.map(\.input))).sorted()
+    }
+}
+
+/// A strip's input switches on one line under its buttons: each kind's LED (left and right
+/// on a linked pair) then its name, e.g. "●● INST ●● PAD". The switches belong to the
+/// hardware input, so they show the same on every mix.
+struct StripSwitches: View {
+    @Environment(MixerModel.self) private var model
+    @Environment(\.zoom) private var zoom
+    /// Analog input number for each side of the strip (nil: not an analog input).
+    let inputs: [Int?]
+
+    /// At 100%; scale by the zoom.
+    static let height = 14.0
+
+    /// The kinds of switch any of `inputs` has, in a fixed order.
+    static func kinds(for inputs: [Int?], on device: DeviceModel) -> [InputSwitch.Kind] {
+        InputSwitch.Kind.allCases.filter { kind in
+            inputs.contains { n in n.map { InputSwitch.index(of: kind, input: $0, on: device) != nil } ?? false }
+        }
+    }
+
     var body: some View {
-        VStack(spacing: Self.rowSpacing * zoom) {
+        HStack(spacing: 7 * zoom) {
             ForEach(Self.kinds(for: inputs, on: model.device), id: \.self) { kind in
-                if inputs.count == 1 {
-                    HStack(spacing: 5 * zoom) {
-                        led(kind, side: 0)
-                        label(kind)
-                    }
-                } else {
-                    HStack(spacing: 5 * zoom) {
-                        led(kind, side: 0)
-                        label(kind).frame(minWidth: 44 * zoom)
-                        led(kind, side: 1)
-                    }
+                HStack(spacing: 3 * zoom) {
+                    ForEach(inputs.indices, id: \.self) { side in led(kind, side: side) }
+                    Text(kind.title)
+                        .zoomedFont(size: 8.5, weight: .semibold)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize()
                 }
             }
         }
         .frame(maxWidth: .infinity)
     }
 
-    private func label(_ kind: Kind) -> some View {
-        Text(kind.title)
-            .zoomedFont(size: 9, weight: .semibold)
-            .foregroundStyle(.secondary)
-            .fixedSize()
-    }
-
     @ViewBuilder
-    private func led(_ kind: Kind, side: Int) -> some View {
-        if let n = inputs[side], let i = Self.index(of: kind, input: n, on: model.device) {
+    private func led(_ kind: InputSwitch.Kind, side: Int) -> some View {
+        if let n = inputs[side], let i = InputSwitch.index(of: kind, input: n, on: model.device) {
             LED(isOn: model.binding(\.switches[i]), color: kind.color)
                 .help("Analogue \(n): \(kind.help)")
         } else {

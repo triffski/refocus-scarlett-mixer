@@ -108,14 +108,14 @@ struct DeviceView: View {
         }
 
         // Also on the mixer strips; here for inputs that aren't on any strip.
-        let inputs = Array(Set(model.device.switches.map(\.input))).sorted()
+        let inputs = InputSwitch.inputs(on: model.device)
         if !inputs.isEmpty {
             Section("Input Switches") {
                 ForEach(inputs, id: \.self) { n in
                     LabeledContent("Analogue \(n)") {
                         HStack(spacing: 16) {
-                            ForEach(SwitchLEDs.Kind.allCases, id: \.self) { kind in
-                                if let i = SwitchLEDs.index(of: kind, input: n, on: model.device) {
+                            ForEach(InputSwitch.Kind.allCases, id: \.self) { kind in
+                                if let i = InputSwitch.index(of: kind, input: n, on: model.device) {
                                     Toggle(kind.help, isOn: model.binding(\.switches[i]))
                                         .toggleStyle(.checkbox)
                                 }
