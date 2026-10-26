@@ -39,7 +39,10 @@ struct ReFocus: App {
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1180, height: 760)
-        .commands { ZoomCommands() }
+        .commands {
+            ReFocusCommands()
+            ZoomCommands()
+        }
     }
 }
 
@@ -72,6 +75,8 @@ struct ContentView: View {
     @SceneStorage("showOutputs") private var showOutputs = true
     @State private var exporting = false
     @State private var importing = false
+    @State private var confirmSave = false
+    @State private var confirmReset = false
     @AppStorage(Zoom.key) private var savedZoom = 1.0
     /// The zoom the window's minimum size follows. Raised only after the window has grown
     /// (see body), lowered at once.
@@ -148,6 +153,14 @@ struct ContentView: View {
             Zoom.resizeWindow(by: new / old) { minimumZoom = new }
         }
         .onChange(of: model.device) { mix = min(mix, model.device.stereoMixCount - 1) }
+        .focusedSceneValue(\.sceneCommands, commands)
+        .environment(\.sceneCommands, commands)
+        .confirmationDialog("Save the current setup to the \(model.device.name)?", isPresented: $confirmSave) {
+            Button("Save to Hardware") { Task { await model.saveToHardware() } }
+        }
+        .confirmationDialog("Reset to the default setup?", isPresented: $confirmReset) {
+            Button("Reset", role: .destructive) { model.resetToDefault() }
+        }
         .fileExporter(isPresented: $exporting, document: PresetDocument(state: model.state),
                       contentType: .json, defaultFilename: "\(model.device.id.rawValue) preset") { _ in }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
@@ -160,6 +173,16 @@ struct ContentView: View {
                 model.replaceState(state)
             }
         }
+    }
+
+    private var commands: SceneCommands {
+        SceneCommands(
+            showPage: { page = $0 },
+            openPreset: { importing = true },
+            savePreset: { exporting = true },
+            saveToHardware: { if model.connected { confirmSave = true } },
+            resetToDefault: { confirmReset = true },
+            canSaveToHardware: model.connected)
     }
 
     private var sidebar: some View {
@@ -175,7 +198,7 @@ struct ContentView: View {
                 Button("Open Preset…") { importing = true }
                 Button("Save Preset…") { exporting = true }
                 Divider()
-                Button("Reset to Default Setup") { model.resetToDefault() }
+                Button("Reset to Default Setup…") { confirmReset = true }
             } label: {
                 VStack(spacing: 4 * zoom) {
                     Image(systemName: "square.stack").zoomedFont(.title3)
