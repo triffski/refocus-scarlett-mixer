@@ -83,11 +83,29 @@ public struct ScarlettState: Equatable, Sendable {
     /// Mixer slot pairs (1+2, 3+4, ...) treated as one stereo channel in every mix.
     public var linkedPairs: [Bool]
     public var monitor: Monitor
+    /// User names for mixer channels, by slot (a linked pair uses its first slot's); nil
+    /// shows the source's own title. ReFocus's own: the device doesn't store names.
+    public var channelNames: [String?] = Array(repeating: nil, count: mixerInputCount)
+    /// User names for the stereo mixes, by mix; nil (or missing) is "Mix A" and so on.
+    public var mixNames: [String?] = []
+
+    /// A stereo mix's name: the user's, or "Mix A" and so on.
+    public func mixName(_ k: Int) -> String {
+        (mixNames.indices.contains(k) ? mixNames[k] : nil) ?? Self.stereoMixName(k)
+    }
+
+    /// Names a stereo mix; nil or empty goes back to "Mix A" and so on.
+    public mutating func renameMix(_ k: Int, to name: String?) {
+        let name = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        while mixNames.count <= k { mixNames.append(nil) }
+        mixNames[k] = name?.isEmpty == false ? name : nil
+    }
 
     public var device: DeviceModel { .model(model) }
 
     /// Straight-through routing: playback to the outputs, hardware inputs to the computer,
-    /// mixer inputs as Linux `matrix_mux_init`, stereo sources linked, every mix silent.
+    /// mixer inputs as Linux `matrix_mux_init`, stereo sources linked, every channel at 0 dB in
+    /// every mix (the mixes reach no output until routed).
     public static func defaultState(for device: DeviceModel) -> ScarlettState {
         let mixerInputs = device.defaultMixerInputs
         var s = ScarlettState(
@@ -271,7 +289,7 @@ public struct ScarlettState: Equatable, Sendable {
 extension ScarlettState: Codable {
     enum CodingKeys: String, CodingKey {
         case model, clock, masterVolume, masterMute, outputs, capture, mixer, switches
-        case stereoMixes, linkedPairs, monitor
+        case stereoMixes, linkedPairs, monitor, channelNames, mixNames
     }
 
     /// Fields added after the first presets fall back to defaults, so older files still load.
@@ -292,6 +310,9 @@ extension ScarlettState: Codable {
         monitor = try c.decodeIfPresent(Monitor.self, forKey: .monitor) ?? Monitor()
         linkedPairs = try c.decodeIfPresent([Bool].self, forKey: .linkedPairs)
             ?? Self.defaultLinks(for: mixer.inputs)
+        let names = try c.decodeIfPresent([String?].self, forKey: .channelNames) ?? []
+        channelNames = (0..<Self.mixerInputCount).map { names.indices.contains($0) ? names[$0] : nil }
+        mixNames = try c.decodeIfPresent([String?].self, forKey: .mixNames) ?? []
         // A linked pair still carrying the unlinked stereo pans (-1 / +1) was linked before
         // balance existed; centre it rather than leave it hard left.
         for p in linkedPairs.indices where linkedPairs[p] {

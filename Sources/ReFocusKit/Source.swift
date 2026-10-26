@@ -22,6 +22,11 @@ public enum Source: Hashable, Sendable {
         }
     }
 
+    /// As `displayName`, with the setup's own names for the mixes.
+    public func displayName(in state: ScarlettState) -> String {
+        if case .mix(let n) = self { "\(state.mixName(n / 2)): (\(n % 2 == 0 ? "L" : "R"))" } else { displayName }
+    }
+
     public var name: String {
         switch self {
         case .off: "off"

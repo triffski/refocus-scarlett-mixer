@@ -84,6 +84,19 @@ final class MixerModel {
 
     func isLinked(slot: Int) -> Bool { state.linkedPairs[slot / 2] }
 
+    /// Names a mixer channel; an empty name goes back to the source's title.
+    func rename(slot: Int, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        state.channelNames[slot] = name.isEmpty ? nil : name
+        changed()
+    }
+
+    /// Names a stereo mix; an empty name goes back to "Mix A" and so on.
+    func renameMix(_ mix: Int, to name: String) {
+        state.renameMix(mix, to: name)
+        changed()
+    }
+
     /// The analog input behind each side of the strip starting at `slot`, for its switches.
     func switchInputs(slot: Int) -> [Int?] {
         (isLinked(slot: slot) ? [slot, slot + 1] : [slot]).map { s in

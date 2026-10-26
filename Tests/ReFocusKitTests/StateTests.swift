@@ -297,6 +297,32 @@ import Testing
         #expect(loaded.stereoMixes![0].channels[6].pan == 0)
     }
 
+    @Test func channelNamesSaveAndOlderFilesLoadWithout() throws {
+        var s = ScarlettState.default
+        s.channelNames[2] = "Vocal"
+        let loaded = try JSONDecoder().decode(ScarlettState.self, from: JSONEncoder().encode(s))
+        #expect(loaded.channelNames[2] == "Vocal")
+        let sent = try loaded.requests(), before = try s.requests()
+        #expect(sent == before)  // names never reach the device
+
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as! [String: Any]
+        json["channelNames"] = nil
+        let old = try JSONDecoder().decode(ScarlettState.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(old.channelNames.count == ScarlettState.mixerInputCount)
+        #expect(old.channelNames.allSatisfy { $0 == nil })
+    }
+
+    @Test func mixNamesFallBackToLetters() throws {
+        var s = ScarlettState.default
+        s.renameMix(1, to: " Drums ")
+        #expect(s.mixName(0) == "Mix A" && s.mixName(1) == "Drums" && s.mixName(3) == "Mix D")
+        #expect(Source.mix(3).displayName(in: s) == "Drums: (R)")
+        let loaded = try JSONDecoder().decode(ScarlettState.self, from: JSONEncoder().encode(s))
+        #expect(loaded.mixName(1) == "Drums")
+        s.renameMix(1, to: "")
+        #expect(s.mixName(1) == "Mix B")
+    }
+
     @Test func linkedStateWithCarriedPansIsCentred() throws {
         var s = ScarlettState.default
         s.stereoMixes![1].channels[6].pan = -1

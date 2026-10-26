@@ -54,6 +54,7 @@ struct MixerView: View {
 struct MixTab: View {
     @Environment(\.zoom) private var zoom
     let index: Int
+    let title: String
     let selected: Bool
     let action: () -> Void
 
@@ -62,7 +63,7 @@ struct MixTab: View {
         Button(action: action) {
             HStack(spacing: 8 * zoom) {
                 Capsule().fill(color).frame(width: 3 * zoom, height: 14 * zoom)
-                Text(ScarlettState.stereoMixName(index))
+                Text(title)
                     .zoomedFont(.body)
                     .lineLimit(1)
                     .fixedSize()
@@ -126,7 +127,7 @@ private struct RoutedToBar: View {
             .help("Edit routing")
             .popover(isPresented: $editing, arrowEdge: .bottom) {
                 Form {
-                    Section(ScarlettState.stereoMixName(mix)) {
+                    Section(model.state.mixName(mix)) {
                         ForEach(model.device.outputPairs, id: \.left) { pair in
                             Toggle(pair.title, isOn: Binding(
                                 get: { model.isRouted(mix: mix, to: pair) },
@@ -138,24 +139,6 @@ private struct RoutedToBar: View {
                 .frame(width: 260 * zoom)
             }
             Spacer()
-            Menu {
-                ForEach(0..<model.device.stereoMixCount, id: \.self) { k in
-                    if k != mix {
-                        Button(ScarlettState.stereoMixName(k)) { model.copyMix(from: mix, to: k) }
-                    }
-                }
-            } label: {
-                // Our own label, so it follows the zoomed font.
-                HStack(spacing: 4 * zoom) {
-                    Text("Copy Mix To")
-                    Image(systemName: "chevron.down").zoomedFont(size: 9, weight: .bold)
-                }
-                .contentShape(Rectangle())
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
         }
         .frame(height: 24 * zoom)  // same height with or without routing chips
         .padding(.horizontal, 16 * zoom)
@@ -168,6 +151,7 @@ private struct ChannelStripView: View {
     static let width = 104.0
     /// Pulls the fader up towards the pan control, closer than the strip's spacing.
     static let faderGap = -6.0
+    static let chevronWidth = 12.0
     /// Between the M/S/PFL/Link buttons, across and down alike.
     static let buttonSpacing = 4.0
 
@@ -176,31 +160,47 @@ private struct ChannelStripView: View {
     let mix: Int
     let slot: Int
     let switchRows: Int
+    @State private var editingName = false
 
     var body: some View {
         let linked = model.isLinked(slot: slot)
         let source = model.state.mixer.inputs[slot]
-        let title = linked ? Source.pairTitle(source, model.state.mixer.inputs[slot + 1]) : source.stripTitle
+        let title = linked ? Source.pairTitle(source, model.state.mixer.inputs[slot + 1], in: model.state)
+            : source.stripTitle(in: model.state)
+        let sourceTitle = "\(title.0) \(title.1)".trimmingCharacters(in: .whitespaces)
         let strip: WritableKeyPath<ScarlettState, ChannelStrip> = \.stereoMixes![mix].channels[slot]
         let audible = model.state.stereoMixes![mix].isAudible(slot: slot, linked: model.state.linkedPairs)
         VStack(spacing: 10 * zoom) {
             StripHeader(tint: source.tint) {
-                Menu {
-                    Picker("Input", selection: inputBinding(linked: linked)) {
-                        SourceMenuItems(choices: model.device.mixerInputSources)
+                HStack(spacing: 0) {
+                    // Balances the chevron, so the name stays centred on the strip.
+                    Color.clear.frame(width: Self.chevronWidth * zoom)
+                    // One line ("Playback 11–12").
+                    InlineName(name: model.state.channelNames[slot], placeholder: sourceTitle,
+                               style: .subheadline, size: 10.5, editing: $editingName) {
+                        model.rename(slot: slot, to: $0)
                     }
-                    .pickerStyle(.inline)
-                } label: {
-                    VStack(spacing: 0) {
-                        Text(title.0)
-                        Text(title.1)
+                    .help(model.state.channelNames[slot] == nil ? "" : sourceTitle)
+                    Menu {
+                        Button("Rename…") { editingName = true }
+                        Divider()
+                        Picker("Input", selection: inputBinding(linked: linked)) {
+                            SourceMenuItems(choices: model.device.mixerInputSources)
+                        }
+                        .pickerStyle(.inline)
+                    } label: {
+                        Image(systemName: "chevron.down")
+                            .zoomedFont(size: 9, weight: .bold)
+                            .foregroundStyle(.secondary)
+                            .frame(width: Self.chevronWidth * zoom, height: 24 * zoom)
+                            .contentShape(Rectangle())
                     }
-                    .zoomedFont(.callout)
-                    .frame(maxWidth: .infinity)
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Input")
                 }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
             }
 
             VStack(spacing: 6 * zoom) {
@@ -246,7 +246,7 @@ private struct ChannelStripView: View {
                     Toggle(isOn: Binding(get: { linked }, set: { on in
                         withAnimation(.smooth(duration: 0.3)) { model.setLinked(slot / 2, on) }
                     })) {
-                        Image(systemName: "link").frame(maxWidth: .infinity)
+                        Image(systemName: "link").zoomedFont(size: 11, weight: .semibold).frame(maxWidth: .infinity)
                     }
                     .toggleStyle(GlowToggleStyle(tint: .amber))
                     .help(linked ? "Unlink" : "Link with \(slot % 2 == 0 ? "next" : "previous") channel")
@@ -279,11 +279,17 @@ private struct MixStripView: View {
     @Environment(\.zoom) private var zoom
     let mix: Int
     let switchRows: Int
+    @State private var editingName = false
 
     var body: some View {
+        let defaultName = ScarlettState.stereoMixName(mix)
         VStack(spacing: 10 * zoom) {
             StripHeader(tint: mixColor(mix)) {
-                Text(ScarlettState.stereoMixName(mix)).zoomedFont(.headline)
+                InlineName(name: model.state.mixNames.indices.contains(mix) ? model.state.mixNames[mix] : nil,
+                           placeholder: defaultName, style: .headline, editing: $editingName) {
+                    model.renameMix(mix, to: $0)
+                }
+                .help(model.state.mixName(mix) == defaultName ? "" : defaultName)
             }
             // Aligns the fader with the channel faders, below their switches and pan.
             VStack(spacing: 6 * zoom) {
@@ -309,7 +315,7 @@ private struct MixStripView: View {
                 // An invisible copy of the channels' second button row keeps the faders level.
                 HStack(spacing: ChannelStripView.buttonSpacing * zoom) {
                     StripToggle(title: "PFL", isOn: .constant(false), tint: .clear, help: "")
-                    Toggle(isOn: .constant(false)) { Image(systemName: "link").frame(maxWidth: .infinity) }
+                    Toggle(isOn: .constant(false)) { Image(systemName: "link").zoomedFont(size: 11, weight: .semibold).frame(maxWidth: .infinity) }
                         .toggleStyle(GlowToggleStyle(tint: .amber))
                 }
                 .hidden()
@@ -336,7 +342,7 @@ private struct StripHeader<Content: View>: View {
     let tint: Color
     @ViewBuilder var content: Content
 
-    static var height: Double { 50 }
+    static var height: Double { 36 }
 
     var body: some View {
         content
@@ -477,5 +483,72 @@ private struct LED: View {
         .buttonStyle(.plain)
         .padding(-3 * zoom)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// A name that is edited where it is shown: click it (the pointer is a text cursor over it)
+/// and type; Return or clicking away saves, Esc cancels. Empty goes back to the placeholder.
+struct InlineName: View {
+    @Environment(\.zoom) private var zoom
+    /// The user's name, or nil to show the placeholder.
+    let name: String?
+    let placeholder: String
+    let style: Font.TextStyle
+    /// Overrides the style's size (at 100%).
+    var size: Double? = nil
+    @Binding var editing: Bool
+    let commit: (String) -> Void
+
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        Group {
+            if editing {
+                TextField(placeholder, text: $draft)
+                    .textFieldStyle(.plain)
+                    .multilineTextAlignment(.center)
+                    .focused($focused)
+                    .onSubmit(finish)
+                    .onExitCommand { editing = false }
+                    .onAppear {
+                        draft = name ?? ""
+                        // On the next pass: the field isn't in the window yet, so focusing
+                        // it now is ignored and a second click was needed.
+                        DispatchQueue.main.async { focused = true }
+                    }
+                    .onChange(of: focused) { _, now in if !now { finish() } }
+            } else {
+                // One line, shrunk to fit.
+                Text(name ?? placeholder)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .contentShape(Rectangle())
+                    .onTapGesture { editing = true }
+            }
+        }
+        .modifier(NameFont(style: style, size: size))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .onHover { inside in inside ? NSCursor.iBeam.push() : NSCursor.pop() }
+    }
+
+    private func finish() {
+        guard editing else { return }
+        commit(draft)
+        editing = false
+    }
+}
+
+private struct NameFont: ViewModifier {
+    let style: Font.TextStyle
+    let size: Double?
+
+    func body(content: Content) -> some View {
+        if let size {
+            content.zoomedFont(size: size, weight: style.defaultWeight)
+        } else {
+            content.zoomedFont(style)
+        }
     }
 }

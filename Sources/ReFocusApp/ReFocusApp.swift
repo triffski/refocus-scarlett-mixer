@@ -248,7 +248,7 @@ private struct HeaderBar: View {
             if page == .mixer {
                 HStack(spacing: 6 * zoom) {
                     ForEach(0..<model.device.stereoMixCount, id: \.self) { k in
-                        MixTab(index: k, selected: mix == k) { mix = k }
+                        MixTab(index: k, title: model.state.mixName(k), selected: mix == k) { mix = k }
                     }
                 }
                 .frame(maxWidth: 130 * zoom * Double(model.device.stereoMixCount))
@@ -256,6 +256,27 @@ private struct HeaderBar: View {
                 Color.clear
             }
             HStack(spacing: 14 * zoom) {
+                // Here rather than above the strips, so it doesn't move with the monitor panel.
+                if page == .mixer {
+                    Menu {
+                        ForEach(0..<model.device.stereoMixCount, id: \.self) { k in
+                            if k != mix {
+                                Button(model.state.mixName(k)) { model.copyMix(from: mix, to: k) }
+                            }
+                        }
+                    } label: {
+                        // Our own label, so it follows the zoomed font.
+                        HStack(spacing: 4 * zoom) {
+                            Text("Copy Mix To")
+                            Image(systemName: "chevron.down").zoomedFont(size: 9, weight: .bold)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                }
                 if page == .mixer, model.state.mixer.inputs.contains(.off) {
                     Toggle(isOn: $showOffChannels) {
                         Image(systemName: "rectangle.split.3x1")

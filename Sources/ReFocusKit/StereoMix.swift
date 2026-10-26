@@ -103,8 +103,8 @@ extension ScarlettState {
     public static func defaultStereoMixes(for inputs: [Source], count: Int) -> [StereoMix] {
         let strips = inputs.map { source -> ChannelStrip in
             switch source {
-            case .pcm(let n), .spdif(let n), .adat(let n): ChannelStrip(pan: n % 2 == 1 ? -1 : 1)
-            default: ChannelStrip()
+            case .pcm(let n), .spdif(let n), .adat(let n): ChannelStrip(level: 0, pan: n % 2 == 1 ? -1 : 1)
+            default: ChannelStrip(level: 0)
             }
         }
         return Array(repeating: StereoMix(channels: strips), count: count)

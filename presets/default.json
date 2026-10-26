@@ -7,6 +7,26 @@
     "spdif1",
     "spdif2"
   ],
+  "channelNames" : [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+  ],
   "clock" : "internal",
   "linkedPairs" : [
     false,
@@ -21,187 +41,190 @@
   ],
   "masterMute" : false,
   "masterVolume" : 0,
+  "mixNames" : [
+
+  ],
   "mixer" : {
     "gains" : [
       [
+        -3.0102999566398116,
+        -3.0102999566398125,
+        -3.0102999566398116,
+        -3.0102999566398125,
+        -3.0102999566398116,
+        -3.0102999566398125,
+        -3.0102999566398116,
+        -3.0102999566398125
+      ],
+      [
+        -3.0102999566398116,
+        -3.0102999566398125,
+        -3.0102999566398116,
+        -3.0102999566398125,
+        -3.0102999566398116,
+        -3.0102999566398125,
+        -3.0102999566398116,
+        -3.0102999566398125
+      ],
+      [
+        -3.0102999566398116,
+        -3.0102999566398125,
+        -3.0102999566398116,
+        -3.0102999566398125,
+        -3.0102999566398116,
+        -3.0102999566398125,
+        -3.0102999566398116,
+        -3.0102999566398125
+      ],
+      [
+        -3.0102999566398116,
+        -3.0102999566398125,
+        -3.0102999566398116,
+        -3.0102999566398125,
+        -3.0102999566398116,
+        -3.0102999566398125,
+        -3.0102999566398116,
+        -3.0102999566398125
+      ],
+      [
+        0,
         -128,
+        0,
         -128,
+        0,
         -128,
-        -128,
-        -128,
-        -128,
-        -128,
+        0,
         -128
       ],
       [
         -128,
+        0,
         -128,
+        0,
         -128,
+        0,
         -128,
+        0
+      ],
+      [
+        0,
         -128,
+        0,
         -128,
+        0,
         -128,
+        0,
         -128
       ],
       [
         -128,
+        0,
         -128,
+        0,
         -128,
+        0,
         -128,
+        0
+      ],
+      [
+        0,
         -128,
+        0,
         -128,
+        0,
         -128,
+        0,
         -128
       ],
       [
         -128,
+        0,
         -128,
+        0,
         -128,
+        0,
         -128,
+        0
+      ],
+      [
+        0,
         -128,
+        0,
         -128,
+        0,
         -128,
+        0,
         -128
       ],
       [
         -128,
+        0,
         -128,
+        0,
         -128,
+        0,
         -128,
+        0
+      ],
+      [
+        0,
         -128,
+        0,
         -128,
+        0,
         -128,
+        0,
         -128
       ],
       [
         -128,
+        0,
         -128,
+        0,
         -128,
+        0,
         -128,
+        0
+      ],
+      [
+        0,
         -128,
+        0,
         -128,
+        0,
         -128,
+        0,
         -128
       ],
       [
         -128,
+        0,
         -128,
+        0,
         -128,
+        0,
         -128,
+        0
+      ],
+      [
+        0,
         -128,
+        0,
         -128,
+        0,
         -128,
+        0,
         -128
       ],
       [
         -128,
+        0,
         -128,
+        0,
         -128,
+        0,
         -128,
-        -128,
-        -128,
-        -128,
-        -128
-      ],
-      [
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128
-      ],
-      [
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128
-      ],
-      [
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128
-      ],
-      [
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128
-      ],
-      [
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128
-      ],
-      [
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128
-      ],
-      [
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128
-      ],
-      [
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128
-      ],
-      [
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128
-      ],
-      [
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128,
-        -128
+        0
       ]
     ],
     "inputs" : [
@@ -273,109 +296,109 @@
     {
       "channels" : [
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
-          "pan" : -1,
+          "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
-          "mute" : false,
-          "pan" : 1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
-          "mute" : false,
-          "pan" : -1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 1,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
-          "pan" : -1,
+          "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
-          "mute" : false,
-          "pan" : 1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
-          "mute" : false,
-          "pan" : -1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 1,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
-          "pan" : -1,
+          "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
-          "mute" : false,
-          "pan" : 1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
-          "mute" : false,
-          "pan" : -1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 1,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
-          "pan" : -1,
+          "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : 0,
           "mute" : false,
           "pan" : 1,
           "solo" : false
@@ -387,109 +410,109 @@
     {
       "channels" : [
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
-          "pan" : -1,
+          "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
-          "mute" : false,
-          "pan" : 1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
-          "mute" : false,
-          "pan" : -1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 1,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
-          "pan" : -1,
+          "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
-          "mute" : false,
-          "pan" : 1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
-          "mute" : false,
-          "pan" : -1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 1,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
-          "pan" : -1,
+          "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
-          "mute" : false,
-          "pan" : 1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
-          "mute" : false,
-          "pan" : -1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 1,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
-          "pan" : -1,
+          "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : 0,
           "mute" : false,
           "pan" : 1,
           "solo" : false
@@ -501,109 +524,109 @@
     {
       "channels" : [
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
-          "pan" : -1,
+          "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
-          "mute" : false,
-          "pan" : 1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
-          "mute" : false,
-          "pan" : -1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 1,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
-          "pan" : -1,
+          "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
-          "mute" : false,
-          "pan" : 1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
-          "mute" : false,
-          "pan" : -1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 1,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
-          "pan" : -1,
+          "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
-          "mute" : false,
-          "pan" : 1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
-          "mute" : false,
-          "pan" : -1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 1,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
-          "pan" : -1,
+          "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : 0,
           "mute" : false,
           "pan" : 1,
           "solo" : false
@@ -615,109 +638,109 @@
     {
       "channels" : [
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
-          "pan" : -1,
+          "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
-          "mute" : false,
-          "pan" : 1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
-          "mute" : false,
-          "pan" : -1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 1,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
-          "pan" : -1,
+          "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
-          "mute" : false,
-          "pan" : 1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
-          "mute" : false,
-          "pan" : -1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 1,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
-          "pan" : -1,
+          "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
-          "mute" : false,
-          "pan" : 1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
-          "mute" : false,
-          "pan" : -1,
-          "solo" : false
-        },
-        {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
           "pan" : 1,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
           "mute" : false,
-          "pan" : -1,
+          "pan" : 0,
           "solo" : false
         },
         {
-          "level" : -128,
+          "level" : 0,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 1,
+          "solo" : false
+        },
+        {
+          "level" : 0,
+          "mute" : false,
+          "pan" : 0,
+          "solo" : false
+        },
+        {
+          "level" : 0,
           "mute" : false,
           "pan" : 1,
           "solo" : false

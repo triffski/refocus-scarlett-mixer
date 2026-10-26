@@ -16,21 +16,21 @@ extension Source: Identifiable {
         }
     }
 
-    /// Two-line strip title, e.g. "Analogue" / "1".
-    var stripTitle: (String, String) {
+    /// Strip title in two parts, e.g. "Analogue" / "1", with the setup's mix names.
+    func stripTitle(in state: ScarlettState) -> (String, String) {
         switch self {
         case .off: ("Off", " ")
         case .analog(let n): ("Analogue", "\(n)")
         case .pcm(let n): ("Playback", "\(n)")
         case .spdif(let n): ("S/PDIF", n == 1 ? "L" : "R")
         case .adat(let n): ("ADAT", "\(n)")
-        case .mix(let n): (ScarlettState.stereoMixName(n / 2), n % 2 == 0 ? "L" : "R")
+        case .mix(let n): (state.mixName(n / 2), n % 2 == 0 ? "L" : "R")
         }
     }
 
     /// Title for a linked pair, e.g. ("Playback", "1–2") or ("S/PDIF", "L–R").
-    static func pairTitle(_ a: Source, _ b: Source) -> (String, String) {
-        let ta = a.stripTitle, tb = b.stripTitle
+    static func pairTitle(_ a: Source, _ b: Source, in state: ScarlettState) -> (String, String) {
+        let ta = a.stripTitle(in: state), tb = b.stripTitle(in: state)
         return ta.0 == tb.0 ? (ta.0, "\(ta.1)–\(tb.1)") : ("\(ta.0) \(ta.1)", "\(tb.0) \(tb.1)")
     }
 }
@@ -235,12 +235,13 @@ struct PanSlider: View {
 }
 
 struct SourcePicker: View {
+    @Environment(MixerModel.self) private var model
     let title: String
     @Binding var source: Source
     let choices: [Source]
 
     var body: some View {
-        MenuPicker(title: title, selection: $source, label: source.displayName) {
+        MenuPicker(title: title, selection: $source, label: source.displayName(in: model.state)) {
             SourceMenuItems(choices: choices)
         }
     }
@@ -286,12 +287,13 @@ struct MenuPicker<Value: Hashable, Items: View>: View {
 
 /// Grouped menu items for a source picker.
 struct SourceMenuItems: View {
+    @Environment(MixerModel.self) private var model
     let choices: [Source]
 
     var body: some View {
         ForEach(groups, id: \.0) { group in
             Section(group.0) {
-                ForEach(group.1) { Text($0.displayName).tag($0) }
+                ForEach(group.1) { Text($0.displayName(in: model.state)).tag($0) }
             }
         }
     }
@@ -325,7 +327,9 @@ struct StripToggle: View {
 
     var body: some View {
         Toggle(isOn: $isOn) {
-            Text(title).zoomedFont(.callout, weight: .semibold).frame(maxWidth: .infinity)
+            Text(title)
+                .zoomedFont(size: large ? Font.TextStyle.callout.pointSize : 11, weight: .semibold)
+                .frame(maxWidth: .infinity)
         }
         .toggleStyle(GlowToggleStyle(tint: tint, offTint: offTint, glow: glow, large: large))
         .help(help)
@@ -359,7 +363,7 @@ struct GlowToggleStyle: ToggleStyle {
         return configuration.label
             .foregroundStyle(configuration.isOn ? Self.text(on: tint) : (offTint == nil ? .primary : .secondary))
             .padding(.horizontal, 6 * zoom)
-            .frame(minHeight: (large ? 28 : 22) * zoom)
+            .frame(minHeight: (large ? 28 : 19) * zoom)
             .background {
                 if let lit {
                     shape.fill(lit.opacity(configuration.isOn ? 1 : 0.32))
