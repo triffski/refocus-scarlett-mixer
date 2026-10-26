@@ -199,7 +199,7 @@ public struct ScarlettState: Equatable, Sendable {
 
         // Monitor knob assignment: bitmask of outputs, CS_MEM wValue 0x000a on the mixer unit,
         // 4 bytes (MixControl setMonitorGainSet).
-        if d.hasKnobAssignment, let knob = monitor.knobControl {
+        if d.hasDigitalKnob, let knob = monitor.knobControl {
             let mask = knob ? monitor.outputs.reduce(UInt32(0)) { $0 | 1 << $1 } : 0
             r.append(Request(kind: .mem, unit: Unit.mixer, control: 0x00, channel: 0x0a,
                              data: (0..<4).map { UInt8(truncatingIfNeeded: mask >> (8 * $0)) }))

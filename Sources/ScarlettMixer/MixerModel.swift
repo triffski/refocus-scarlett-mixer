@@ -189,15 +189,27 @@ final class MixerModel {
         }
     }
 
+    /// Whether the hardware knob drives the monitor (18i20 with Front panel on).
+    var knobDrivesMonitor: Bool { device.hasDigitalKnob && state.monitor.knobControl == true }
+
     private func pollMeters() async {
+        var tick = 0
         while !Task.isCancelled {
             if connected {
                 if let m = try? await controller.meters() {
                     meters.values = m
                 }
+                // The knob changes slowly; read it at a third of the meter rate.
+                if knobDrivesMonitor, tick % 3 == 0 {
+                    meters.knob = try? await controller.monitorKnob()
+                } else if !knobDrivesMonitor, meters.knob != nil {
+                    meters.knob = nil
+                }
             } else if meters.values != nil {
                 meters.values = nil
+                meters.knob = nil
             }
+            tick += 1
             try? await Task.sleep(for: .milliseconds(66))
         }
     }

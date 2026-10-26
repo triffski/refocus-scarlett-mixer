@@ -55,7 +55,11 @@ marked "untested"; findings below override it where they differ.
   the knob.
 - MixControl does not apply the knob in software: `updateMonitorControls` polls
   `CS_MEM 0x0004` (byte 0 = knob attenuation, bytes 2/3 = dim/mute switches) only to
-  mirror the hardware in its UI. That read hangs the 6i6, so the app cannot show the knob.
+  mirror the hardware in its UI.
+- It only does so on the 18i20: `FFBaseDescriptor::canHWControl()` returns false and only
+  `Saffire18i20Descriptor` overrides it to true; the base `FFBaseDevice::updateMonitorControls`
+  is empty. So on the 6i6 (and 8i6, 18i6, 18i8) the knob is analog after the converters and
+  no software, MixControl included, can follow it. The 0x0004 read hangs the 6i6.
 
 ## Meters (CS_MEM GET on unit 0x3c)
 
@@ -130,4 +134,8 @@ only as unsupported devices; they hold no Gen 1 protocol.
 - Capture routing, input switches, clock source writes.
 - Whether Linux's control 0x00 for mixer gains does anything at all.
 - Playback meters with audio playing from the Mac.
+- 18i20 knob read-back: `CS_MEM 0x0004`, 4 bytes, byte 0 = attenuation, byte 2 = mute,
+  byte 3 = dim (mapped from MixControl's `IFFMonitor` vtable: slots 0xb0/0xb8/0xc0 =
+  setGainFromHW/setMuteFromHW/setDimFromHW). The app polls it at ~5 Hz only on an 18i20
+  with Front panel on, and mirrors it read-only in the Monitor panel.
 - Everything on models other than the 6i6.

@@ -53,3 +53,34 @@ extension Scarlett {
                       playback: try read(0x03, values: device.pcmCount))
     }
 }
+
+/// The 18i20's digital monitor knob and its Mute/Dim switches, as MixControl's
+/// `updateMonitorControls` reads them.
+public struct MonitorKnob: Equatable, Sendable {
+    public var level: Double  // dB, 0 = fully up
+    public var mute: Bool
+    public var dim: Bool
+
+    public init(level: Double, mute: Bool, dim: Bool) {
+        self.level = level
+        self.mute = mute
+        self.dim = dim
+    }
+
+    /// CS_MEM 0x0004, 4 bytes: byte 0 = attenuation in dB, byte 2 = mute, byte 3 = dim
+    /// (MixControl passes them to setGainFromHW / setMuteFromHW / setDimFromHW).
+    static func decode(_ b: [UInt8]) -> MonitorKnob? {
+        guard b.count >= 4 else { return nil }
+        return MonitorKnob(level: -Double(b[0]), mute: b[2] != 0, dim: b[3] != 0)
+    }
+}
+
+extension Scarlett {
+    /// Reads the monitor knob. Only models with a digital knob (the 18i20) answer this; it
+    /// hangs the 6i6, so other models return nil without sending anything. Untested.
+    public func readMonitorKnob(for device: DeviceModel) throws -> MonitorKnob? {
+        guard device.hasDigitalKnob else { return nil }
+        return MonitorKnob.decode(try transport.read(
+            Request(kind: .mem, unit: Unit.mixer, control: 0x00, channel: 0x04, data: []), length: 4))
+    }
+}

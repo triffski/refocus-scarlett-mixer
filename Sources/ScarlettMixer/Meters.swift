@@ -6,6 +6,8 @@ import SwiftUI
 @Observable
 final class MeterStore {
     var values: Meters?
+    /// The 18i20's hardware knob, while the front panel controls the monitor.
+    var knob: MonitorKnob?
 }
 
 /// Vertical peak meter, −60...0 dBFS, green to yellow to red like Focusrite Control 2's.

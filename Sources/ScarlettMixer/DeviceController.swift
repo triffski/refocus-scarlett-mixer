@@ -39,6 +39,13 @@ actor DeviceController {
         }
     }
 
+    func monitorKnob() throws -> MonitorKnob? {
+        try withDevice { s in
+            guard let model else { throw ScarlettError.deviceNotFound }
+            return try s.readMonitorKnob(for: model)
+        }
+    }
+
     func saveToHardware() throws {
         try withDevice { try $0.saveToHardware() }
     }

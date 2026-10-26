@@ -17,16 +17,22 @@ struct OutputsPanel: View {
                 }
             }
 
-            LevelDial(dB: model.binding(\.monitor.level))
+            // On an 18i20 with the front panel in control, mirror the hardware knob and
+            // switches (read-only), as MixControl did.
+            let knob = model.knobDrivesMonitor ? model.meters.knob : nil
+            LevelDial(dB: knob.map { .constant($0.level) } ?? model.binding(\.monitor.level))
                 .frame(width: 120, height: 120)
                 .frame(maxWidth: .infinity)
+                .disabled(model.knobDrivesMonitor)
 
             Grid(horizontalSpacing: 6, verticalSpacing: 6) {
                 GridRow {
-                    StripToggle(title: "Mute", isOn: model.binding(\.monitor.mute), tint: .orange, help: "Mute")
-                    StripToggle(title: "Dim", isOn: model.binding(\.monitor.dim), tint: .yellow,
-                                help: "−\(Int(ScarlettState.dimAmount)) dB")
+                    StripToggle(title: "Mute", isOn: knob.map { .constant($0.mute) } ?? model.binding(\.monitor.mute),
+                                tint: .orange, help: "Mute")
+                    StripToggle(title: "Dim", isOn: knob.map { .constant($0.dim) } ?? model.binding(\.monitor.dim),
+                                tint: .yellow, help: "−\(Int(ScarlettState.dimAmount)) dB")
                 }
+                .disabled(model.knobDrivesMonitor)
                 GridRow {
                     StripToggle(title: "L", isOn: model.binding(\.monitor.muteLeft), tint: .orange, help: "Mute left")
                     StripToggle(title: "R", isOn: model.binding(\.monitor.muteRight), tint: .orange, help: "Mute right")
@@ -34,7 +40,7 @@ struct OutputsPanel: View {
             }
             .controlSize(.large)
 
-            if model.device.hasKnobAssignment {
+            if model.device.hasDigitalKnob {
                 Toggle("Front panel", isOn: Binding(
                     get: { model.state.monitor.knobControl ?? false },
                     set: { model.binding(\.monitor.knobControl).wrappedValue = $0 }))

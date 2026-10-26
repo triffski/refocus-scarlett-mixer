@@ -16,7 +16,6 @@ struct ScarlettMixerApp: App {
         Window("Scarlett Mixer", id: "main") {
             ContentView()
                 .environment(model)
-                .frame(minWidth: 880, minHeight: 520)
                 .preferredColorScheme(.dark)
                 .onAppear {
                     if ProcessInfo.processInfo.environment["SCARLETT_MEASURE"] != nil {
@@ -26,6 +25,7 @@ struct ScarlettMixerApp: App {
                 }
         }
         .defaultSize(width: 1180, height: 760)
+        .commands { ZoomCommands() }
     }
 }
 
@@ -59,9 +59,16 @@ struct ContentView: View {
     @SceneStorage("showOutputs") private var showOutputs = true
     @State private var exporting = false
     @State private var importing = false
+    @AppStorage(Zoom.key) private var savedZoom = 1.0
+
+    /// Snapshot runs pass SCARLETT_ZOOM so they never change the saved zoom.
+    private var zoom: Double {
+        ProcessInfo.processInfo.environment["SCARLETT_ZOOM"].flatMap(Double.init) ?? savedZoom
+    }
 
     var body: some View {
         NavigationSplitView {
+            ZoomContainer(zoom: zoom) {
             VStack(spacing: 8) {
                 DeviceBadge()
                 ForEach(Page.allCases) { p in
@@ -87,10 +94,12 @@ struct ContentView: View {
                 .padding(.bottom, 4)
             }
             .padding(10)
-            .navigationSplitViewColumnWidth(min: 120, ideal: 130, max: 160)
+            }
+            .navigationSplitViewColumnWidth(min: 120 * zoom, ideal: 130 * zoom, max: 160 * zoom)
         } detail: {
             // A plain trailing column rather than .inspector: with the inspector attached,
             // SwiftUI pins the window's minimum height to ~1400 pt and mislays the first pass.
+            ZoomContainer(zoom: zoom) {
             HStack(spacing: 0) {
                 Group {
                     switch page {
@@ -110,6 +119,14 @@ struct ContentView: View {
                 }
             }
             .animation(.default, value: showOutputs)
+            }
+        }
+        .frame(minWidth: 880 * zoom, minHeight: 520 * zoom)
+        .background {
+            // ⌘= as well as ⌘+ (the menu item), as in Safari.
+            Button("") { savedZoom = Zoom.clamp(savedZoom + Zoom.step) }
+                .keyboardShortcut("=")
+                .hidden()
         }
         .onAppear { Snapshot.run { page = $0 } }
         .toolbar {

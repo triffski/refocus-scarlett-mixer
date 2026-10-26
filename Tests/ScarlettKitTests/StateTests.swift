@@ -121,7 +121,7 @@ import Testing
     }
 
     @Test func knobMaskIsMemoryWriteOfMonitorOutputs() throws {
-        var s = ScarlettState.defaultState(for: .s18i8)
+        var s = ScarlettState.defaultState(for: .s18i20)
         s.monitor = .init(outputs: [0, 1, 3], knobControl: true)
         #expect(try s.requests().first == Request(kind: .mem, unit: 0x3c, control: 0x00, channel: 0x0a,
                                                    data: [0b1011, 0, 0, 0]))
@@ -336,5 +336,24 @@ import Testing
         _ = try Scarlett(transport: t).readMeters(for: .s6i6)
         #expect(t.reads.map(\.wValue) == [0x0000, 0x0001, 0x0003])
         #expect(t.reads.allSatisfy { $0.kind == .mem && $0.unit == 0x3c })
+    }
+}
+
+@Suite struct MonitorKnobTests {
+    @Test func decodesMixControlLayout() {
+        #expect(MonitorKnob.decode([12, 0, 1, 0]) == MonitorKnob(level: -12, mute: true, dim: false))
+        #expect(MonitorKnob.decode([0, 0, 0, 1]) == MonitorKnob(level: 0, mute: false, dim: true))
+        #expect(MonitorKnob.decode([3]) == nil)
+    }
+
+    @Test func neverSentToModelsWithAnalogKnobs() throws {
+        for d in DeviceModel.all where d.id != .s18i20 {
+            let t = RecordingTransport()
+            #expect(try Scarlett(transport: t).readMonitorKnob(for: d) == nil)
+            #expect(t.reads.isEmpty)
+        }
+        let t = RecordingTransport()
+        _ = try Scarlett(transport: t).readMonitorKnob(for: .s18i20)
+        #expect(t.reads.map(\.wValue) == [0x0004])
     }
 }

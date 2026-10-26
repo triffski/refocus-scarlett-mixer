@@ -44,10 +44,11 @@ public struct DeviceModel: Hashable, Sendable {
 
     public var name: String { "Scarlett \(id.rawValue) (1st Gen)" }
 
-    /// Whether the front-panel knob can be assigned to outputs (CS_MEM 0x000a). On the 6i6
-    /// the Monitor knob is hardwired to the main outputs and the mask has no effect
-    /// (tested); other models are untested and keep MixControl's behaviour.
-    public var hasKnobAssignment: Bool { id != .s6i6 }
+    /// Whether the monitor knob is digital: assignable to outputs (CS_MEM 0x000a) and
+    /// readable (CS_MEM 0x0004). MixControl's `canHWControl()` is true only for the 18i20.
+    /// On the other models the knob is analog after the converters: on the 6i6 the mask
+    /// has no effect (tested) and the position read hangs the device.
+    public var hasDigitalKnob: Bool { id == .s18i20 }
     public var outputCount: Int { outputPairs.count * 2 }
     public var stereoMixCount: Int { mixCount / 2 }
     public static let mixerInputCount = 18
