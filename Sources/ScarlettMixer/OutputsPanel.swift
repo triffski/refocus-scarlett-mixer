@@ -83,8 +83,8 @@ struct LevelDial: View {
             arc(to: 1).stroke(.quaternary, style: StrokeStyle(lineWidth: 8, lineCap: .round))
             arc(to: fraction)
                 .stroke(levelColor.gradient, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                .shadow(color: levelColor.opacity(0.9), radius: 4)
-                .shadow(color: levelColor.opacity(0.5), radius: 10)
+                .shadow(color: levelColor.opacity(0.45), radius: 3)
+                .shadow(color: levelColor.opacity(0.2), radius: 7)
             VStack(spacing: 0) {
                 Text(formatDB(dB)).font(.title2.monospacedDigit().weight(.medium))
                 Text("dB").font(.caption).foregroundStyle(.secondary)

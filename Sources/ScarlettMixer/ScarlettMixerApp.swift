@@ -71,6 +71,8 @@ struct ContentView: View {
         return savedZoom
     }
 
+    static let monitorPanelWidth = 210.0
+
     /// Height of the window's (hidden) title bar row, where the traffic lights sit.
     private static let titleBarHeight = 52.0
 
@@ -102,7 +104,7 @@ struct ContentView: View {
                         if showOutputs || Snapshot.directory != nil {
                             Divider()
                             OutputsPanel()
-                                .frame(width: 210)
+                                .frame(width: Self.monitorPanelWidth)
                                 .frame(maxHeight: .infinity)
                                 .transition(.move(edge: .trailing))
                         }
@@ -207,6 +209,8 @@ private struct HeaderBar: View {
                     }
                 }
                 .frame(maxWidth: 130 * Double(model.device.stereoMixCount))
+                // Centre over the mixer itself, not over the Monitor panel beside it.
+                .padding(.trailing, showOutputs ? ContentView.monitorPanelWidth : 0)
             }
         }
         .background(Color(white: 0.14))
