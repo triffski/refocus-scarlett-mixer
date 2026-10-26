@@ -82,9 +82,9 @@ struct VerticalFader: View {
 
     private static let offZone = 0.04
     private static let marks: [Double] = [6, 0, -6, -12, -18, -24, -30, -36, -48, -60]
-    private static let thumbHeight = 18.0
-    private static let trackX = 17.0
-    private static let scaleX = 48.0
+    static let thumbHeight = 30.0
+    private static let trackX = 19.0
+    private static let scaleX = 50.0
 
     @State private var dragStart: Double?
 
@@ -101,15 +101,8 @@ struct VerticalFader: View {
                 Capsule().fill(tint.gradient)
                     .frame(width: 4, height: max(0, h - inset - y))
                     .position(x: Self.trackX, y: (y + h - inset) / 2)
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(.background)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .strokeBorder(.separator)
-                        Rectangle().fill(.secondary).frame(height: 1).padding(.horizontal, 5)
-                    }
-                    .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
-                    .frame(width: 30, height: Self.thumbHeight)
+                FaderCap()
+                    .frame(width: 34, height: Self.thumbHeight)
                     .position(x: Self.trackX, y: y)
                 ForEach(visibleMarks(usable: usable), id: \.self) { m in
                     Text(m > 0 ? "+\(Int(m))" : "\(Int(m))")
@@ -129,7 +122,7 @@ struct VerticalFader: View {
                 .onEnded { _ in dragStart = nil })
             .onTapGesture(count: 2) { dB = 0 }
         }
-        .frame(minWidth: 62, minHeight: 80)
+        .frame(minWidth: 64, minHeight: 90)
         .accessibilityElement()
         .accessibilityLabel("Level")
         .accessibilityValue(formatDB(dB) + " dB")
@@ -280,10 +273,40 @@ struct StripToggle: View {
 
     var body: some View {
         Toggle(isOn: $isOn) {
-            Text(title).font(.callout.weight(.semibold)).frame(maxWidth: .infinity)
+            Text(title).font(.callout.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 20)
         }
         .toggleStyle(.button)
         .tint(tint)
         .help(help)
+    }
+}
+
+/// A chunky, dark fader cap with grip ridges and a bright centre line, like a hardware
+/// console's.
+struct FaderCap: View {
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
+        ZStack {
+            shape.fill(LinearGradient(colors: [Color(white: 0.34), Color(white: 0.16), Color(white: 0.26)],
+                                      startPoint: .top, endPoint: .bottom))
+            VStack(spacing: 3) {
+                ridge
+                ridge
+                Rectangle().fill(Color.white.opacity(0.85)).frame(height: 1.5)
+                ridge
+                ridge
+            }
+            .padding(.horizontal, 5)
+            shape.strokeBorder(Color.black.opacity(0.6), lineWidth: 1)
+            shape.inset(by: 1).strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
+    }
+
+    private var ridge: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(Color.black.opacity(0.45)).frame(height: 1)
+            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+        }
     }
 }

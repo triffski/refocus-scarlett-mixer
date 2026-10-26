@@ -35,17 +35,26 @@ public struct StereoMix: Codable, Equatable, Sendable {
     /// Left and right bus gains in dB for one slot, after pan or balance, mute, solo and
     /// the mix level. Mono pan is constant power (centre -3 dB per side); stereo balance
     /// only attenuates the far side.
+    /// Whether a slot reaches the mix at all: not muted (itself or the whole mix), not
+    /// silenced by another channel's solo, and not faded fully down.
+    public func isAudible(slot: Int, linked: [Bool]) -> Bool {
+        let pair = slot / 2
+        let isLinked = pair < linked.count && linked[pair]
+        let strip = channels[isLinked ? 2 * pair : slot]
+        // Solo is judged on the strips the user sees: one per linked pair.
+        let anySolo = channels.indices.contains { i in
+            !(i % 2 == 1 && i / 2 < linked.count && linked[i / 2]) && channels[i].solo
+        }
+        return !(mute || strip.mute || (anySolo && !strip.solo)
+                 || strip.level <= ScarlettState.gainRange.lowerBound)
+    }
+
     public func busGains(slot: Int, linked: [Bool]) -> (left: Double, right: Double) {
         let off = ScarlettState.gainRange.lowerBound
         let pair = slot / 2
         let isLinked = pair < linked.count && linked[pair]
         let strip = channels[isLinked ? 2 * pair : slot]
-
-        // Solo is judged on the strips the user sees: one per linked pair.
-        let anySolo = channels.indices.contains { i in
-            !(i % 2 == 1 && i / 2 < linked.count && linked[i / 2]) && channels[i].solo
-        }
-        if mute || strip.mute || (anySolo && !strip.solo) || strip.level <= off {
+        if !isAudible(slot: slot, linked: linked) {
             return (off, off)
         }
 

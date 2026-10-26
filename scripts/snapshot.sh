@@ -13,7 +13,8 @@ sizes=${2:-880x560,1400x800}
 
 ./scripts/build-app.sh >/dev/null
 
-last=$(ls -d docs/screenshots/[0-9][0-9]-* 2>/dev/null | sed -E 's#.*/([0-9]+)-.*#\1#' | sort -n | tail -1)
+# Strip leading zeros: shell arithmetic reads "08" as invalid octal.
+last=$(ls -d docs/screenshots/[0-9][0-9]-* 2>/dev/null | sed -E 's#.*/0*([0-9]+)-.*#\1#' | sort -n | tail -1)
 next=$(printf '%02d' $(( ${last:-0} + 1 )))
 out="docs/screenshots/$next-$label"
 mkdir -p "$out"

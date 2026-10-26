@@ -24,6 +24,7 @@ struct ScarlettMixerApp: App {
                     }
                 }
         }
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1180, height: 760)
         .commands { ZoomCommands() }
     }
@@ -56,71 +57,61 @@ enum Page: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @Environment(MixerModel.self) private var model
     @SceneStorage("page") private var page: Page = .mixer
+    @SceneStorage("mix") private var mix = 0
     @SceneStorage("showOutputs") private var showOutputs = true
     @State private var exporting = false
     @State private var importing = false
     @AppStorage(Zoom.key) private var savedZoom = 1.0
 
-    /// Snapshot runs pass SCARLETT_ZOOM so they never change the saved zoom.
+    /// Snapshot runs use SCARLETT_ZOOM (default 1) and never read or change the saved zoom.
     private var zoom: Double {
-        ProcessInfo.processInfo.environment["SCARLETT_ZOOM"].flatMap(Double.init) ?? savedZoom
+        if Snapshot.directory != nil {
+            return ProcessInfo.processInfo.environment["SCARLETT_ZOOM"].flatMap(Double.init) ?? 1
+        }
+        return savedZoom
     }
 
+    /// Height of the window's (hidden) title bar row, where the traffic lights sit.
+    private static let titleBarHeight = 52.0
+
     var body: some View {
-        NavigationSplitView {
-            ZoomContainer(zoom: zoom) {
-            VStack(spacing: 8) {
-                DeviceBadge()
-                ForEach(Page.allCases) { p in
-                    ModeTile(page: p, selected: page == p) { page = p }
-                }
-                Spacer()
-                Menu {
-                    Button("Open Preset…") { importing = true }
-                    Button("Save Preset…") { exporting = true }
-                    Divider()
-                    Button("Reset to Default Setup") { model.resetToDefault() }
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: "square.stack").font(.title3)
-                        Text("Presets").font(.callout)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .foregroundStyle(.secondary)
-                .padding(.bottom, 4)
-            }
-            .padding(10)
-            }
-            .navigationSplitViewColumnWidth(min: 120 * zoom, ideal: 130 * zoom, max: 160 * zoom)
-        } detail: {
-            // A plain trailing column rather than .inspector: with the inspector attached,
-            // SwiftUI pins the window's minimum height to ~1400 pt and mislays the first pass.
-            ZoomContainer(zoom: zoom) {
+        // Focusrite Control 2's layout: a full-height sidebar under the traffic lights and
+        // our own header row (title, mix tabs, panel buttons) instead of a system toolbar.
+        // A plain trailing column rather than .inspector: with the inspector attached,
+        // SwiftUI pins the window's minimum height to ~1400 pt and mislays the first pass.
+        ZoomContainer(zoom: zoom) {
             HStack(spacing: 0) {
-                Group {
-                    switch page {
-                    case .inputs: InputsView()
-                    case .mixer: MixerView()
-                    case .routing: RoutingView()
-                    case .device: DeviceView()
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if showOutputs {
+                sidebar
+                    .frame(width: Sidebar.width)
+                    .background(Color(white: 0.105))
+                Divider()
+                VStack(spacing: 0) {
+                    HeaderBar(page: page, mix: $mix, showOutputs: $showOutputs)
+                        .frame(height: Self.titleBarHeight / zoom)
                     Divider()
-                    OutputsPanel()
-                        .frame(width: 210)
-                        .frame(maxHeight: .infinity)
-                        .transition(.move(edge: .trailing))
+                    HStack(spacing: 0) {
+                        Group {
+                            switch page {
+                            case .inputs: InputsView()
+                            case .mixer: MixerView(mix: $mix)
+                            case .routing: RoutingView()
+                            case .device: DeviceView()
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if showOutputs || Snapshot.directory != nil {
+                            Divider()
+                            OutputsPanel()
+                                .frame(width: 210)
+                                .frame(maxHeight: .infinity)
+                                .transition(.move(edge: .trailing))
+                        }
+                    }
+                    .animation(.default, value: showOutputs)
                 }
-            }
-            .animation(.default, value: showOutputs)
             }
         }
+        .ignoresSafeArea()
         .frame(minWidth: 880 * zoom, minHeight: 520 * zoom)
         .background {
             // ⌘= as well as ⌘+ (the menu item), as in Safari.
@@ -128,17 +119,13 @@ struct ContentView: View {
                 .keyboardShortcut("=")
                 .hidden()
         }
-        .onAppear { Snapshot.run { page = $0 } }
-        .toolbar {
-            ToolbarItem {
-                Toggle(isOn: $showOutputs) {
-                    Label("Monitor", systemImage: "sidebar.trailing")
-                }
-                .help("Monitor")
-            }
+        .onAppear {
+            Snapshot.run { page = $0 }
         }
+        .onChange(of: savedZoom) { old, new in Zoom.resizeWindow(by: new / old) }
+        .onChange(of: model.device) { mix = min(mix, model.device.stereoMixCount - 1) }
         .fileExporter(isPresented: $exporting, document: PresetDocument(state: model.state),
-                      contentType: .json, defaultFilename: "6i6 preset") { _ in }
+                      contentType: .json, defaultFilename: "\(model.device.id.rawValue) preset") { _ in }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             guard let url = try? result.get() else { return }
             let scoped = url.startAccessingSecurityScopedResource()
@@ -148,6 +135,86 @@ struct ContentView: View {
                (try? state.validate()) != nil {
                 model.replaceState(state)
             }
+        }
+    }
+
+    private var sidebar: some View {
+        VStack(spacing: 8) {
+            // Clear of the traffic lights, which don't zoom.
+            Color.clear.frame(height: 30 / zoom)
+            DeviceBadge()
+            ForEach(Page.allCases) { p in
+                ModeTile(page: p, selected: page == p) { page = p }
+            }
+            Spacer()
+            Menu {
+                Button("Open Preset…") { importing = true }
+                Button("Save Preset…") { exporting = true }
+                Divider()
+                Button("Reset to Default Setup") { model.resetToDefault() }
+            } label: {
+                VStack(spacing: 4) {
+                    Image(systemName: "square.stack").font(.title3)
+                    Text("Presets").font(.callout)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .foregroundStyle(.secondary)
+            .padding(.bottom, 4)
+        }
+        .padding(Sidebar.padding)
+    }
+}
+
+/// Our title row: page name, the mixer's mix tabs, and the panel buttons. Dragging it moves
+/// the window, as the system title bar would.
+private struct HeaderBar: View {
+    @Environment(MixerModel.self) private var model
+    let page: Page
+    @Binding var mix: Int
+    @Binding var showOutputs: Bool
+    @AppStorage("showOffChannels") private var showOffChannels = false
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Text(page.title).font(.title2.weight(.semibold))
+            if page == .mixer {
+                HStack(spacing: 6) {
+                    ForEach(0..<model.device.stereoMixCount, id: \.self) { k in
+                        MixTab(index: k, selected: mix == k) { mix = k }
+                    }
+                }
+            }
+            Spacer(minLength: 8)
+            if page == .mixer, model.state.mixer.inputs.contains(.off) {
+                Toggle(isOn: $showOffChannels) {
+                    Image(systemName: "rectangle.split.3x1")
+                }
+                .toggleStyle(.button)
+                .help("Show unused channels")
+            }
+            Toggle(isOn: $showOutputs) {
+                Image(systemName: "sidebar.trailing")
+            }
+            .toggleStyle(.button)
+            .help("Monitor")
+        }
+        .padding(.horizontal, 14)
+        .frame(maxHeight: .infinity)
+        .background(Color(white: 0.14))
+        .modifier(WindowDrag())
+    }
+}
+
+private struct WindowDrag: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.gesture(WindowDragGesture())
+        } else {
+            content
         }
     }
 }
@@ -205,7 +272,7 @@ private struct DeviceBadge: View {
                 }
             }
         }
-        .padding(10)
+        .padding(Sidebar.padding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .padding(.bottom, 6)
@@ -235,4 +302,23 @@ struct PresetDocument: FileDocument {
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         return FileWrapper(regularFileWithContents: try enc.encode(state))
     }
+}
+
+/// Sidebar sizing: just wide enough for its longest label, measured with the fonts it uses.
+enum Sidebar {
+    static let padding = 8.0
+
+    static let width: Double = {
+        func w(_ s: String, _ style: NSFont.TextStyle, bold: Bool = false) -> Double {
+            var font = NSFont.preferredFont(forTextStyle: style)
+            if bold { font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) }
+            return (s as NSString).size(withAttributes: [.font: font]).width
+        }
+        // Longest model + generation, e.g. "18i20 4th Gen"; status line with its dot;
+        // mode tile labels.
+        let badge = max(w("18i20", .title3, bold: true) + 5 + w("4th Gen", .caption1),
+                        w("Not connected", .caption1) + 10)
+        let tiles = ["Inputs", "Mixer", "Routing", "Device", "Presets"].map { w($0, .callout) }.max() ?? 0
+        return (max(badge + 2 * padding, tiles) + 2 * padding).rounded(.up)
+    }()
 }

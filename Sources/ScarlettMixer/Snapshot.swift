@@ -21,7 +21,7 @@ enum Snapshot {
             let s = host.sizeThatFits(in: CGSize(width: width, height: 1))
             print("measure: \(name) at width \(Int(width)) -> \(s)")
         }
-        minHeight("MixerView", MixerView(), width: 600)
+        minHeight("MixerView", MixerView(mix: .constant(0)), width: 600)
         minHeight("RoutingView", RoutingView(), width: 600)
         minHeight("InputsView", InputsView(), width: 600)
         minHeight("DeviceView", DeviceView(), width: 600)

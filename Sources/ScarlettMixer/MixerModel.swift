@@ -197,7 +197,7 @@ final class MixerModel {
         while !Task.isCancelled {
             if connected {
                 if let m = try? await controller.meters() {
-                    meters.values = m
+                    meters.ingest(m, device: device, interval: 0.066)
                 }
                 // The knob changes slowly; read it at a third of the meter rate.
                 if knobDrivesMonitor, tick % 3 == 0 {
@@ -206,8 +206,7 @@ final class MixerModel {
                     meters.knob = nil
                 }
             } else if meters.values != nil {
-                meters.values = nil
-                meters.knob = nil
+                meters.clear()
             }
             tick += 1
             try? await Task.sleep(for: .milliseconds(66))

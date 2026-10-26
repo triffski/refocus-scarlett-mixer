@@ -5,13 +5,11 @@ import SwiftUI
 /// mono or linked-stereo channel strips, and the mix master strip on the right.
 struct MixerView: View {
     @Environment(MixerModel.self) private var model
-    @State private var mix = 0
+    @Binding var mix: Int
     @AppStorage("showOffChannels") private var showOffChannels = false
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Divider()
             RoutedToBar(mix: mix)
             Divider()
             HStack(spacing: 0) {
@@ -29,27 +27,6 @@ struct MixerView: View {
                     .padding(12)
             }
         }
-        .navigationTitle("Mixer")
-        .toolbar {
-            ToolbarItem {
-                Toggle(isOn: $showOffChannels) {
-                    Label("Show Unused Channels", systemImage: "rectangle.split.3x1")
-                }
-                .help("Show unused channels")
-            }
-        }
-        .onChange(of: model.device) { mix = min(mix, model.device.stereoMixCount - 1) }
-    }
-
-    /// Large mix tabs with a colour bar, as Focusrite Control 2 shows them.
-    private var header: some View {
-        HStack(spacing: 8) {
-            ForEach(0..<model.device.stereoMixCount, id: \.self) { k in
-                MixTab(index: k, selected: mix == k) { mix = k }
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
     }
 
     /// First slot of every visible strip: one per linked pair, one per unlinked slot.
@@ -62,7 +39,8 @@ struct MixerView: View {
     }
 }
 
-private struct MixTab: View {
+/// Mix tab with a colour bar, as Focusrite Control 2 shows them; sits in the header row.
+struct MixTab: View {
     let index: Int
     let selected: Bool
     let action: () -> Void
@@ -71,14 +49,14 @@ private struct MixTab: View {
         let color = mixColor(index)
         Button(action: action) {
             HStack(spacing: 8) {
-                Capsule().fill(color).frame(width: 3, height: 18)
+                Capsule().fill(color).frame(width: 3, height: 14)
                 Text(ScarlettState.stereoMixName(index))
-                    .font(.title3)
+                    .font(.body)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .frame(maxWidth: 200)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .frame(minWidth: 96, maxWidth: 160)
             .background {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(selected ? color.opacity(0.18) : Color.clear)
@@ -107,7 +85,7 @@ private struct RoutedToBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Label("Routed to", systemImage: "arrow.triangle.branch")
+            Label("Routed to", systemImage: "arrow.right")
                 .foregroundStyle(.secondary)
             let routed = model.device.outputPairs.filter { model.isRouted(mix: mix, to: $0) }
             if routed.isEmpty {
@@ -159,6 +137,8 @@ private struct RoutedToBar: View {
 }
 
 private struct ChannelStripView: View {
+    static let headerBackground = Color(white: 0.095)
+
     @Environment(MixerModel.self) private var model
     let mix: Int
     let slot: Int
@@ -168,6 +148,7 @@ private struct ChannelStripView: View {
         let source = model.state.mixer.inputs[slot]
         let title = linked ? Source.pairTitle(source, model.state.mixer.inputs[slot + 1]) : source.stripTitle
         let strip: WritableKeyPath<ScarlettState, ChannelStrip> = \.stereoMixes![mix].channels[slot]
+        let audible = model.state.stereoMixes![mix].isAudible(slot: slot, linked: model.state.linkedPairs)
         VStack(spacing: 10) {
             Menu {
                 Picker("Input", selection: inputBinding(linked: linked)) {
@@ -185,7 +166,12 @@ private struct ChannelStripView: View {
             .menuStyle(.button)
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
-            .padding(.vertical, 6)
+            .padding(.top, 14)
+            .padding(.bottom, 6)
+            .padding(.horizontal, 8)
+            .background(Self.headerBackground)  // darker header, as in Control 2
+            .padding(.horizontal, -8)
+            .padding(.top, -8)
             .overlay(alignment: .bottom) {
                 Rectangle().fill(source.tint).frame(height: 2)
             }
@@ -195,9 +181,10 @@ private struct ChannelStripView: View {
                 .help(linked ? "Balance" : "Pan")
 
             HStack(spacing: 2) {
-                VerticalFader(dB: model.binding(strip.appending(path: \.level)), tint: source.tint)
+                VerticalFader(dB: model.binding(strip.appending(path: \.level)),
+                              tint: audible ? source.tint : .gray)
                 SourceMeters(sources: linked ? [source, model.state.mixer.inputs[slot + 1]] : [source])
-                    .padding(.vertical, 9)  // match the fader track's insets
+                    .padding(.vertical, VerticalFader.thumbHeight / 2)  // match the fader track's insets
             }
             .frame(maxHeight: .infinity)
 
@@ -227,7 +214,8 @@ private struct ChannelStripView: View {
         }
         .padding(8)
         .frame(width: linked ? 108 : 100)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(.background.secondary)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .opacity(source == .off ? 0.5 : 1)
     }
 
@@ -253,17 +241,22 @@ private struct MixStripView: View {
         VStack(spacing: 10) {
             Text(ScarlettState.stereoMixName(mix))
                 .font(.headline)
-                .padding(.vertical, 6)
                 .frame(maxWidth: .infinity)
+                .padding(.top, 14)
+                .padding(.bottom, 6)
+                .padding(.horizontal, 8)
+                .background(ChannelStripView.headerBackground)  // darker header, as in Control 2
+                .padding(.horizontal, -8)
+                .padding(.top, -8)
                 .overlay(alignment: .bottom) {
                     Rectangle().fill(mixColor(mix)).frame(height: 2)
                 }
             Color.clear.frame(height: 14)  // aligns the fader with the channel faders
             HStack(spacing: 2) {
-                VerticalFader(dB: level, tint: mixColor(mix))
+                VerticalFader(dB: level, tint: model.state.stereoMixes![mix].mute ? .gray : mixColor(mix))
                 let (l, r) = ScarlettState.buses(ofStereoMix: mix)
                 SourceMeters(sources: [.mix(l), .mix(r)])
-                    .padding(.vertical, 9)
+                    .padding(.vertical, VerticalFader.thumbHeight / 2)
             }
             .frame(maxHeight: .infinity)
             Text(formatDB(level.wrappedValue))
@@ -275,7 +268,8 @@ private struct MixStripView: View {
         }
         .padding(8)
         .frame(width: 110)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(.background.secondary)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private var level: Binding<Double> {
