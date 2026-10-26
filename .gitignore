@@ -1,3 +1,8 @@
 probe/probe
 probe/ctl
 .DS_Store
+.build/
+.swiftpm/
+Sources/mixcontrol/
+Sources/focusrite_control/
+Sources/focusrite_control_2/

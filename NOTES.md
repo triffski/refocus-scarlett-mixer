@@ -22,6 +22,9 @@ marked "untested"; findings below override it where they differ.
 |---|---|---|---|---|
 | Master volume (all outputs) | 0x0a | 0x02 | 0 | Works, S16 in 1/256 dB. Reads back. |
 | Output 1 (L) source | 0x33 | 0x00 | 0 | Works. Source value 2 (PCM 3) silenced HP1 left. |
+| Output 1 (L) source = Mix A | 0x33 | 0x00 | 0 | Value 18. HP1 left played Mix A. |
+| Mixer slot 1 input | 0x32 | 0x06 | 0 | Set to PCM 1 (value 0). |
+| Mixer gain slot 1 → Mix A | 0x3c | **0x01** | 0 | 0 dB: left played PCM 1. −128 dB: left went silent. MixControl's control number is right. |
 
 - Headphone jack 1 carries line outputs 1/2 (`0x33` channels 0/1), the pair Linux
   calls "Monitor".
@@ -47,8 +50,44 @@ marked "untested"; findings below override it where they differ.
 Conclusion: the app keeps its own full state and writes everything; it cannot
 discover the device's current setup.
 
+## From Scarlett MixControl 1.10.6 (disassembly)
+
+MixControl (x86_64, symbols not stripped) talks to the device directly over IOKit with
+the same encoding as Linux: `0x21`/`0xa1`, `wValue = control << 8 | channel`,
+`wIndex = unit << 8`. The binary is in `Sources/mixcontrol/` (git-ignored). Function
+names below are its `MacHWDevice` methods.
+
+| Function | Request | Matches Linux? |
+|---|---|---|
+| `routeChannel` | CUR unit 0x33 (outputs), 0x34 (capture), 0x32 ctl 0x06 (mixer inputs); channel = destination, value = source | Yes |
+| `setChannelGain` | CUR mixer unit, **control 0x01**, channel = input × 8 + mix, value = whole dB << 8 | **No**: Linux 6i6 uses control 0x00 |
+| `setDacGain` / `setMonitorGain` | CUR 0x0a ctl 0x02, channel = output + 1 | Yes |
+| `setDACMute` | CUR 0x0a ctl 0x01, channel = output + 1 | Yes |
+| `setInputMode` / `setInputPad` / `setInputGain` | CUR 0x01 ctl 0x09 / 0x0b / 0x08, channel = input + 1 | Yes |
+| `setMonitorGainSet` | MEM mixer wValue 0x000a, 4-byte bitmask of outputs on the monitor knob | Not in Linux |
+| `setMonitorSwitchSet` | MEM mixer wValue 0x000b and 0x000c, same bitmask (mute/dim switch targets) | Not in Linux |
+| `setMonitorMute(m, hw)` | hw: MEM wValue 0x0005, 1 byte. else CUR 0x0a ctl 0x01 ch 0 | Partly |
+| `setMonitorDim(d, hw)` | hw: MEM wValue 0x0006, 1 byte. else master gain = 0xebd8 (−20.2 dB) or 0 | Not in Linux |
+| `getMonPot` / `getMonitorControls` | MEM GET wValue 0x0004, 4 bytes; byte 0 = knob attenuation in dB | Not in Linux |
+| `setMonPad` | CUR unit 0x14 wValue 0x0108, 1 byte | Not in Linux |
+| `setMonMono` | CUR unit 0x14 wValue 0x0a01–0x0a05 (output pairs), 1 byte | Not in Linux |
+| `saveSettingsToFlash` | MEM mixer wValue 0x005a, data `a5` | Yes |
+
+The mixer unit ID comes from the USB descriptors; the sync read on 0x3c working
+suggests it is 0x3c, as in Linux.
+
+MixControl's preset format (`Default.6i6`, XML) models routing as
+`srcType srcIdx dstType dstIdx` crosspoints. Types: 0 analog, 2 S/PDIF, 3 DAW
+(playback as source, recording as destination), 5 mix (source) / mixer input
+(destination), 6 off. Mixer faders are stored as 0–1 positions, not dB.
+
+Focusrite Control 3.27 and Focusrite Control 2 (1.1210) list the Gen 1 Scarletts
+only as unsupported devices; they hold no Gen 1 protocol.
+
 ## Not yet tested
 
 - Save to hardware: `CS_MEM` write, unit `0x3c`, `wValue 0x005a`, data `0xa5`.
-- Mute semantics, matrix mixer, capture routing, input switches, clock source writes.
-- Whether the front-panel knobs override output volumes 1–4.
+- Mute semantics, capture routing, input switches, clock source writes.
+- Whether Linux's control 0x00 for mixer gains does anything at all.
+- Monitor knob mask (`MEM 0x000a`): which bit means which output, and whether knob
+  control overrides software volume.
