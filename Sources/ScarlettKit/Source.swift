@@ -18,7 +18,7 @@ public enum Source: Hashable, Sendable {
         case .analog(let n): "Analogue \(n)"
         case .spdif(let n): "S/PDIF \(n == 1 ? "L" : "R")"
         case .adat(let n): "ADAT \(n)"
-        case .mix(let n): "\(ScarlettState.stereoMixName(n / 2)) \(n % 2 == 0 ? "L" : "R")"
+        case .mix(let n): "\(ScarlettState.stereoMixName(n / 2)): (\(n % 2 == 0 ? "L" : "R"))"
         }
     }
 

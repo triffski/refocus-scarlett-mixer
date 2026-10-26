@@ -63,6 +63,8 @@ struct LevelMeter: View {
             RoundedRectangle(cornerRadius: 1.5)
                 .fill(clipped ? Color.red : Color.black.opacity(0.35))
                 .frame(height: Self.clipHeight)
+                .shadow(color: clipped ? .red.opacity(0.95) : .clear, radius: 3)
+                .shadow(color: clipped ? .red.opacity(0.6) : .clear, radius: 7)
             GeometryReader { geo in
                 let h = geo.size.height
                 ZStack(alignment: .bottom) {
@@ -72,11 +74,14 @@ struct LevelMeter: View {
                         .mask(alignment: .bottom) { Rectangle().frame(height: h * fraction(level.map(Meters.dBFS))) }
                         .clipShape(Capsule())
                         .compositingGroup()
-                        .shadow(color: .green.opacity(0.65), radius: 3)  // glow, as in Control 2
+                        .shadow(color: .green.opacity(0.9), radius: 3)  // glow, as in Control 2
+                        .shadow(color: .green.opacity(0.55), radius: 7)
                     if let peak, peak > Self.floor {
                         Rectangle()
                             .fill(peakColor(peak))
                             .frame(height: 2)
+                            .shadow(color: peakColor(peak).opacity(0.95), radius: 2)
+                            .shadow(color: peakColor(peak).opacity(0.6), radius: 5)
                             .offset(y: -(h * fraction(peak) - 1))
                     }
                 }

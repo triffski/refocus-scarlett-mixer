@@ -10,10 +10,16 @@ struct OutputsPanel: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Monitor").font(.title3.weight(.semibold))
 
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
-                ForEach(model.device.analogOutputs, id: \.self) { i in
-                    StripToggle(title: "\(i + 1)", isOn: follows(i), tint: .accentColor,
-                                help: model.device.outputName(i))
+            // Plain rows, not a lazy grid, so the buttons slide with the panel.
+            let outputs = model.device.analogOutputs
+            VStack(spacing: 6) {
+                ForEach(Array(stride(from: 0, to: outputs.count, by: 4)), id: \.self) { start in
+                    HStack(spacing: 6) {
+                        ForEach(outputs[start..<min(start + 4, outputs.count)], id: \.self) { i in
+                            StripToggle(title: "\(i + 1)", isOn: follows(i), tint: .accentColor,
+                                        help: model.device.outputName(i))
+                        }
+                    }
                 }
             }
 
@@ -75,7 +81,10 @@ struct LevelDial: View {
     var body: some View {
         ZStack {
             arc(to: 1).stroke(.quaternary, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-            arc(to: fraction).stroke(Color.accentColor.gradient, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+            arc(to: fraction)
+                .stroke(levelColor.gradient, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                .shadow(color: levelColor.opacity(0.9), radius: 4)
+                .shadow(color: levelColor.opacity(0.5), radius: 10)
             VStack(spacing: 0) {
                 Text(formatDB(dB)).font(.title2.monospacedDigit().weight(.medium))
                 Text("dB").font(.caption).foregroundStyle(.secondary)
@@ -101,6 +110,12 @@ struct LevelDial: View {
 
     private var fraction: Double {
         dB < range.lowerBound ? 0 : (dB - range.lowerBound) / (range.upperBound - range.lowerBound)
+    }
+
+    /// Red at −∞ through orange and yellow to green at full level, weighted so most of the
+    /// usable range is green.
+    private var levelColor: Color {
+        Color(hue: 0.33 * (1 - pow(1 - fraction, 2)), saturation: 0.85, brightness: 0.95)
     }
 
     private func setFraction(_ f: Double) {

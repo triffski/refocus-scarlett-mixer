@@ -108,6 +108,7 @@ struct ContentView: View {
                         }
                     }
                     .animation(.default, value: showOutputs)
+                    .clipped()  // the sliding panel stays inside its column
                 }
             }
         }
@@ -181,13 +182,6 @@ private struct HeaderBar: View {
     var body: some View {
         HStack(spacing: 14) {
             Text(page.title).font(.title2.weight(.semibold))
-            if page == .mixer {
-                HStack(spacing: 6) {
-                    ForEach(0..<model.device.stereoMixCount, id: \.self) { k in
-                        MixTab(index: k, selected: mix == k) { mix = k }
-                    }
-                }
-            }
             Spacer(minLength: 8)
             if page == .mixer, model.state.mixer.inputs.contains(.off) {
                 Toggle(isOn: $showOffChannels) {
@@ -204,6 +198,17 @@ private struct HeaderBar: View {
         }
         .padding(.horizontal, 14)
         .frame(maxHeight: .infinity)
+        .overlay {
+            // Mix tabs centred on the bar, independent of the title and buttons.
+            if page == .mixer {
+                HStack(spacing: 6) {
+                    ForEach(0..<model.device.stereoMixCount, id: \.self) { k in
+                        MixTab(index: k, selected: mix == k) { mix = k }
+                    }
+                }
+                .frame(maxWidth: 130 * Double(model.device.stereoMixCount))
+            }
+        }
         .background(Color(white: 0.14))
         .modifier(WindowDrag())
     }

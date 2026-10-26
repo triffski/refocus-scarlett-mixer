@@ -14,6 +14,7 @@ struct InputsView: View {
                 }
             }
             .padding(16)
+            .frame(maxHeight: .infinity, alignment: .top)
         }
         .navigationTitle("Inputs")
     }

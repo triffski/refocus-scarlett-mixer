@@ -9,10 +9,15 @@ struct RoutingView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                ForEach(model.device.outputPairs, id: \.left) { pair in
-                    RoutingSection(title: pair.title) {
-                        OutputRow(index: pair.left, name: "L")
-                        OutputRow(index: pair.right, name: "R")
+                // Output pairs side by side (Main Outputs, then Headphones to its right),
+                // falling back to one column when the window is narrow.
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 400), spacing: 20, alignment: .top)],
+                          alignment: .leading, spacing: 20) {
+                    ForEach(model.device.outputPairs, id: \.left) { pair in
+                        RoutingSection(title: pair.title) {
+                            OutputRow(index: pair.left, name: "L")
+                            OutputRow(index: pair.right, name: "R")
+                        }
                     }
                 }
 
@@ -30,7 +35,7 @@ struct RoutingView: View {
                 }
             }
             .padding(16)
-            .frame(maxWidth: 760, alignment: .leading)
+            .frame(maxWidth: 1100, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Routing")

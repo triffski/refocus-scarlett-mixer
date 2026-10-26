@@ -85,8 +85,11 @@ private struct RoutedToBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Label("Routed to", systemImage: "arrow.right")
-                .foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Text("Routed to")
+                Image(systemName: "arrow.right")
+            }
+            .foregroundStyle(.secondary)
             let routed = model.device.outputPairs.filter { model.isRouted(mix: mix, to: $0) }
             if routed.isEmpty {
                 Text("Nothing").foregroundStyle(.tertiary)
@@ -138,6 +141,7 @@ private struct RoutedToBar: View {
 
 private struct ChannelStripView: View {
     static let headerBackground = Color(white: 0.095)
+    static let width = 104.0
 
     @Environment(MixerModel.self) private var model
     let mix: Int
@@ -150,30 +154,23 @@ private struct ChannelStripView: View {
         let strip: WritableKeyPath<ScarlettState, ChannelStrip> = \.stereoMixes![mix].channels[slot]
         let audible = model.state.stereoMixes![mix].isAudible(slot: slot, linked: model.state.linkedPairs)
         VStack(spacing: 10) {
-            Menu {
-                Picker("Input", selection: inputBinding(linked: linked)) {
-                    SourceMenuItems(choices: model.device.mixerInputSources)
+            StripHeader(tint: source.tint) {
+                Menu {
+                    Picker("Input", selection: inputBinding(linked: linked)) {
+                        SourceMenuItems(choices: model.device.mixerInputSources)
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    VStack(spacing: 0) {
+                        Text(title.0)
+                        Text(title.1)
+                    }
+                    .font(.callout)
+                    .frame(maxWidth: .infinity)
                 }
-                .pickerStyle(.inline)
-            } label: {
-                VStack(spacing: 0) {
-                    Text(title.0)
-                    Text(title.1)
-                }
-                .font(.callout)
-                .frame(maxWidth: .infinity)
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .padding(.top, 14)
-            .padding(.bottom, 6)
-            .padding(.horizontal, 8)
-            .background(Self.headerBackground)  // darker header, as in Control 2
-            .padding(.horizontal, -8)
-            .padding(.top, -8)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(source.tint).frame(height: 2)
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
             }
 
             PanSlider(pan: model.binding(strip.appending(path: \.pan)))
@@ -213,7 +210,7 @@ private struct ChannelStripView: View {
             }
         }
         .padding(8)
-        .frame(width: linked ? 108 : 100)
+        .frame(width: Self.width)  // mono and stereo alike, so linking doesn't shift strips
         .background(.background.secondary)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .opacity(source == .off ? 0.5 : 1)
@@ -239,18 +236,9 @@ private struct MixStripView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text(ScarlettState.stereoMixName(mix))
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 14)
-                .padding(.bottom, 6)
-                .padding(.horizontal, 8)
-                .background(ChannelStripView.headerBackground)  // darker header, as in Control 2
-                .padding(.horizontal, -8)
-                .padding(.top, -8)
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(mixColor(mix)).frame(height: 2)
-                }
+            StripHeader(tint: mixColor(mix)) {
+                Text(ScarlettState.stereoMixName(mix)).font(.headline)
+            }
             Color.clear.frame(height: 14)  // aligns the fader with the channel faders
             HStack(spacing: 2) {
                 VerticalFader(dB: level, tint: model.state.stereoMixes![mix].mute ? .gray : mixColor(mix))
@@ -264,7 +252,13 @@ private struct MixStripView: View {
                 .foregroundStyle(.secondary)
             StripToggle(title: "Mute", isOn: model.binding(\.stereoMixes![mix].mute),
                         tint: .orange, help: "Mute mix")
-            Color.clear.frame(height: 22)
+            // An invisible copy of the channels' second button row keeps the faders level.
+            HStack(spacing: 4) {
+                StripToggle(title: "PFL", isOn: .constant(false), tint: .clear, help: "")
+                Toggle(isOn: .constant(false)) { Image(systemName: "link").frame(maxWidth: .infinity) }
+                    .toggleStyle(.button)
+            }
+            .hidden()
         }
         .padding(8)
         .frame(width: 110)
@@ -276,5 +270,28 @@ private struct MixStripView: View {
         Binding(
             get: { model.state.stereoMixes![mix].level ?? 0 },
             set: { model.binding(\.stereoMixes![mix].level).wrappedValue = $0 })
+    }
+}
+
+/// Strip header: a darker band of fixed height running to the strip's edges, content centred
+/// vertically, with the strip's colour line underneath. Shared by channel and mix strips so
+/// their faders line up.
+private struct StripHeader<Content: View>: View {
+    let tint: Color
+    @ViewBuilder var content: Content
+
+    static var height: Double { 50 }
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.height)
+            .padding(.horizontal, 8)
+            .background(ChannelStripView.headerBackground)  // darker header, as in Control 2
+            .padding(.horizontal, -8)
+            .padding(.top, -8)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(tint).frame(height: 2)
+            }
     }
 }
