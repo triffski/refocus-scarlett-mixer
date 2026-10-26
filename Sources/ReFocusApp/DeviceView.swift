@@ -50,6 +50,7 @@ struct DeviceView: View {
     private static let mouse = [
         ("Fader to 0 dB", "Double-click"), ("Centre pan or balance", "Double-click"),
         ("Monitor level to 0 dB", "Double-click dial"), ("Clear clip light", "Click meter"),
+        ("Mute or solo only this channel", "⌘-click M or S"),
     ]
 
     @ViewBuilder

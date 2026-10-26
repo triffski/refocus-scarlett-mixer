@@ -15,12 +15,13 @@ struct MixerView: View {
             Divider()
             HStack(spacing: 0) {
                 ScrollView(.horizontal) {
-                    HStack(spacing: 6 * zoom) {
+                    HStack(spacing: ChannelStripView.gap * zoom) {
                         ForEach(visibleStrips, id: \.self) { slot in
-                            ChannelStripView(mix: mix, slot: slot, switchRow: switchRow)
+                            ChannelStripView(mix: mix, slot: slot, switchRow: switchRow,
+                                             pairing: pairing(slot))
                                 // Linking slides a strip's partner in under it, from the left;
                                 // unlinking slides it back out. Left strips sit on top.
-                                .transition(.offset(x: -(ChannelStripView.width + 6) * zoom))
+                                .transition(.offset(x: -(ChannelStripView.width + ChannelStripView.gap) * zoom))
                                 .zIndex(-Double(slot))
                         }
                     }
@@ -38,6 +39,15 @@ struct MixerView: View {
     /// faders stay level.
     private var switchRow: Bool {
         visibleStrips.contains { !StripSwitches.kinds(for: model.switchInputs(slot: $0), on: model.device).isEmpty }
+    }
+
+    /// Whether a strip sits beside its unlinked partner, with the link button in the gap
+    /// between them.
+    private func pairing(_ slot: Int) -> ChannelStripView.Pairing {
+        guard !model.isLinked(slot: slot) else { return .alone }
+        let strips = visibleStrips
+        if slot % 2 == 0 { return strips.contains(slot + 1) ? .left : .alone }
+        return strips.contains(slot - 1) ? .right : .alone
     }
 
     /// First slot of every visible strip: one per linked pair, one per unlinked slot.
@@ -151,14 +161,42 @@ private struct ChannelStripView: View {
     static let width = 104.0
     /// Room above and below the pan control, beyond the strip's spacing.
     static let panSpace = 6.0
-    /// Between the M/S/PFL/Link buttons, across and down alike.
+    /// Pulls the fader up towards the pan control (a third of the gap that was there).
+    static let faderLift = 10.0
+    /// Pulls the dB readout up under the fader, and the extra room below it.
+    static let readoutLift = 8.0
+    static let readoutBelow = 4.0
+    /// Between the button row and the input switch line.
+    static let switchSpacing = 11.0
+    /// Between the M/S/PFL buttons, and above the switch line.
     static let buttonSpacing = 4.0
+    static let spacing = 10.0
+    static let padding = 8.0
+    static let readoutHeight = 16.0
+    static let buttonHeight = 19.0
+    static let linkSize = 18.0
+    /// Clear space between the link button and the notches around it: the gap between strips.
+    static let linkRing = gap
+    /// Gap between strips; the link button sits in it.
+    static let gap = 6.0
+
+    /// The strip's place in its link pair: the left or right of an unlinked pair shown side
+    /// by side (the link button sits in the gap between them), or on its own (linked, or its
+    /// partner hidden), with the link button inside it.
+    enum Pairing { case left, right, alone }
+
+    /// Height of the link button's centre above the strip's foot: level with the dB readout.
+    static func linkCentre(switchRow: Bool) -> Double {
+        padding + (switchRow ? StripSwitches.height + switchSpacing : 0) + buttonHeight + spacing
+            + readoutBelow + readoutHeight / 2
+    }
 
     @Environment(MixerModel.self) private var model
     @Environment(\.zoom) private var zoom
     let mix: Int
     let slot: Int
     let switchRow: Bool
+    let pairing: Pairing
     @State private var editingName = false
 
     var body: some View {
@@ -169,7 +207,7 @@ private struct ChannelStripView: View {
         let sourceTitle = "\(title.0) \(title.1)".trimmingCharacters(in: .whitespaces)
         let strip: WritableKeyPath<ScarlettState, ChannelStrip> = \.stereoMixes![mix].channels[slot]
         let audible = model.state.stereoMixes![mix].isAudible(slot: slot, linked: model.state.linkedPairs)
-        VStack(spacing: 10 * zoom) {
+        VStack(spacing: Self.spacing * zoom) {
             StripHeader(tint: source.tint) {
                 // One line ("Playback 11–12"), the full width of the strip.
                 InlineName(name: model.state.channelNames[slot], placeholder: sourceTitle,
@@ -207,7 +245,8 @@ private struct ChannelStripView: View {
             // As wide as the colour line above it.
             PanSlider(pan: model.binding(strip.appending(path: \.pan)))
                 .help(linked ? "Balance" : "Pan")
-                .padding(.vertical, Self.panSpace * zoom)
+                .padding(.top, Self.panSpace * zoom)
+                .padding(.bottom, (Self.panSpace - Self.faderLift) * zoom)
 
             HStack(spacing: 2 * zoom) {
                 VerticalFader(dB: model.binding(strip.appending(path: \.level)),
@@ -221,30 +260,36 @@ private struct ChannelStripView: View {
             }
             .frame(maxHeight: .infinity)
 
-            Text(formatDB(model.state.stereoMixes![mix].channels[slot].level))
-                .zoomedFont(.caption, monospacedDigit: true)
-                .foregroundStyle(.secondary)
-
-            VStack(spacing: Self.buttonSpacing * zoom) {
-                HStack(spacing: Self.buttonSpacing * zoom) {
-                    StripToggle(title: "M", isOn: model.binding(strip.appending(path: \.mute)),
-                                tint: .red, help: "Mute")
-                    StripToggle(title: "S", isOn: model.binding(strip.appending(path: \.solo)),
-                                tint: .solo, help: "Solo")
+            // dB readout; the link button sits beside it, inside the strip when it has no
+            // partner beside it.
+            ZStack {
+                Text(formatDB(model.state.stereoMixes![mix].channels[slot].level))
+                    .zoomedFont(.caption, monospacedDigit: true)
+                    .foregroundStyle(.secondary)
+                if pairing == .alone {
+                    HStack {
+                        Spacer(minLength: 0)
+                        linkButton(linked: linked)
+                    }
                 }
+            }
+            .frame(height: Self.readoutHeight * zoom)
+            .padding(.top, -Self.readoutLift * zoom)
+            .padding(.bottom, Self.readoutBelow * zoom)
+
+            VStack(spacing: Self.switchSpacing * zoom) {
                 HStack(spacing: Self.buttonSpacing * zoom) {
+                    StripToggle(title: "M", isOn: model.binding(strip.appending(path: \.mute)), tint: .red,
+                                commandClick: { model.setExclusive(\.mute, slot: slot, mix: mix) },
+                                help: "Mute")
+                    StripToggle(title: "S", isOn: model.binding(strip.appending(path: \.solo)), tint: .solo,
+                                commandClick: { model.setExclusive(\.solo, slot: slot, mix: mix) },
+                                help: "Solo")
                     StripToggle(title: "PFL", isOn: Binding(
                         get: { model.listenSlot == slot },
                         set: { _ in model.toggleListen(slot: slot) }),
-                                tint: .amber, help: "Pre-fade listen")
+                                tint: .pfl, help: "Pre-fade listen")
                         .disabled(model.listenPair == nil)
-                    Toggle(isOn: Binding(get: { linked }, set: { on in
-                        withAnimation(.smooth(duration: 0.3)) { model.setLinked(slot / 2, on) }
-                    })) {
-                        Image(systemName: "link").zoomedFont(size: 11, weight: .semibold).frame(maxWidth: .infinity)
-                    }
-                    .toggleStyle(GlowToggleStyle(tint: .amber))
-                    .help(linked ? "Unlink" : "Link with \(slot % 2 == 0 ? "next" : "previous") channel")
                 }
                 if switchRow {
                     StripSwitches(inputs: model.switchInputs(slot: slot))
@@ -252,11 +297,32 @@ private struct ChannelStripView: View {
                 }
             }
         }
-        .padding(8 * zoom)
+        .padding(Self.padding * zoom)
         .frame(width: Self.width * zoom)  // mono and stereo alike, so linking doesn't shift strips
         .background(.background.secondary)
-        .clipShape(RoundedRectangle(cornerRadius: 10 * zoom, style: .continuous))
+        // Notched where the link button sits in the gap beside a partner strip.
+        .clipShape(NotchedStrip(cornerRadius: 10 * zoom,
+                                notchLeading: pairing == .right, notchTrailing: pairing == .left,
+                                notchRadius: (Self.linkSize / 2 + Self.linkRing) * zoom,
+                                notchOutset: Self.gap / 2 * zoom,
+                                notchCentreFromBottom: Self.linkCentre(switchRow: switchRow) * zoom,
+                                filletRadius: 2.5 * zoom))
+        // The pair's link button, centred in the gap to this (left) strip's right.
+        .overlay(alignment: .bottomTrailing) {
+            if pairing == .left {
+                linkButton(linked: false)
+                    .offset(x: (Self.linkSize / 2 + Self.linkRing + Self.gap / 2) * zoom,
+                            y: -(Self.linkCentre(switchRow: switchRow) - Self.linkSize / 2 - Self.linkRing) * zoom)
+            }
+        }
         .opacity(source == .off ? 0.5 : 1)
+    }
+
+    private func linkButton(linked: Bool) -> some View {
+        LinkButton(isOn: Binding(get: { linked }, set: { on in
+            withAnimation(.smooth(duration: 0.3)) { model.setLinked(slot / 2, on) }
+        }))
+        .help(linked ? "Unlink" : "Link with \(slot % 2 == 0 ? "next" : "previous") channel")
     }
 
     /// For a linked pair, choosing the first source also sets its stereo partner.
@@ -282,7 +348,7 @@ private struct MixStripView: View {
 
     var body: some View {
         let defaultName = ScarlettState.stereoMixName(mix)
-        VStack(spacing: 10 * zoom) {
+        VStack(spacing: ChannelStripView.spacing * zoom) {
             StripHeader(tint: mixColor(mix)) {
                 InlineName(name: model.state.mixNames.indices.contains(mix) ? model.state.mixNames[mix] : nil,
                            placeholder: defaultName, style: .headline, editing: $editingName) {
@@ -292,7 +358,8 @@ private struct MixStripView: View {
             }
             // Aligns the fader with the channel faders, below their pan.
             Color.clear.frame(height: PanSlider.height * zoom)
-                .padding(.vertical, ChannelStripView.panSpace * zoom)
+                .padding(.top, ChannelStripView.panSpace * zoom)
+                .padding(.bottom, (ChannelStripView.panSpace - ChannelStripView.faderLift) * zoom)
             HStack(spacing: 2 * zoom) {
                 VerticalFader(dB: level, tint: model.state.stereoMixes![mix].mute ? .gray : mixColor(mix))
                 let (l, r) = ScarlettState.buses(ofStereoMix: mix)
@@ -303,22 +370,18 @@ private struct MixStripView: View {
             Text(formatDB(level.wrappedValue))
                 .zoomedFont(.caption, monospacedDigit: true)
                 .foregroundStyle(.secondary)
-            VStack(spacing: ChannelStripView.buttonSpacing * zoom) {
+                .frame(height: ChannelStripView.readoutHeight * zoom)
+                .padding(.top, -ChannelStripView.readoutLift * zoom)
+                .padding(.bottom, ChannelStripView.readoutBelow * zoom)
+            VStack(spacing: ChannelStripView.switchSpacing * zoom) {
                 StripToggle(title: "Mute", isOn: model.binding(\.stereoMixes![mix].mute),
                             tint: .red, help: "Mute mix")
-                // An invisible copy of the channels' second button row keeps the faders level.
-                HStack(spacing: ChannelStripView.buttonSpacing * zoom) {
-                    StripToggle(title: "PFL", isOn: .constant(false), tint: .clear, help: "")
-                    Toggle(isOn: .constant(false)) { Image(systemName: "link").zoomedFont(size: 11, weight: .semibold).frame(maxWidth: .infinity) }
-                        .toggleStyle(GlowToggleStyle(tint: .amber))
-                }
-                .hidden()
                 if switchRow {
                     Color.clear.frame(height: StripSwitches.height * zoom)
                 }
             }
         }
-        .padding(8 * zoom)
+        .padding(ChannelStripView.padding * zoom)
         .frame(width: 110 * zoom)
         .background(.background.secondary)
         .clipShape(RoundedRectangle(cornerRadius: 10 * zoom, style: .continuous))
@@ -405,8 +468,8 @@ enum InputSwitch {
     }
 }
 
-/// A strip's input switches on one line under its buttons: each kind's LED (left and right
-/// on a linked pair) then its name, e.g. "●● INST ●● PAD". The switches belong to the
+/// A strip's input switches on one line under its buttons: each kind's LED then its name,
+/// e.g. "● INST ● PAD"; a linked pair has its right input's LED after the name. The switches belong to the
 /// hardware input, so they show the same on every mix.
 struct StripSwitches: View {
     @Environment(MixerModel.self) private var model
@@ -427,13 +490,15 @@ struct StripSwitches: View {
     var body: some View {
         HStack(spacing: 7 * zoom) {
             ForEach(Self.kinds(for: inputs, on: model.device), id: \.self) { kind in
+                // Mono: "● INST"; linked pair: left and right either side, "● INST ●".
                 HStack(spacing: 3 * zoom) {
-                    ForEach(inputs.indices, id: \.self) { side in led(kind, side: side) }
+                    led(kind, side: 0)
                     Text(kind.title)
                         .zoomedFont(size: 8.5, weight: .semibold)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .fixedSize()
+                    if inputs.count > 1 { led(kind, side: 1) }
                 }
             }
         }
@@ -539,5 +604,62 @@ private struct NameFont: ViewModifier {
         } else {
             content.zoomedFont(style)
         }
+    }
+}
+
+/// A strip's rounded card with optional semicircular notches in its side edges, where a
+/// link button sitting in the gap beside it cuts in.
+struct NotchedStrip: Shape {
+    var cornerRadius: Double
+    var notchLeading: Bool
+    var notchTrailing: Bool
+    var notchRadius: Double
+    /// How far beyond the edge the notch's centre is (half the gap between strips).
+    var notchOutset: Double
+    var notchCentreFromBottom: Double
+    var filletRadius: Double = 2
+
+    func path(in rect: CGRect) -> Path {
+        var path = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).path(in: rect)
+        let y = rect.maxY - notchCentreFromBottom
+        var centres: [Double] = []
+        if notchLeading { centres.append(rect.minX - notchOutset) }
+        if notchTrailing { centres.append(rect.maxX + notchOutset) }
+        guard !centres.isEmpty else { return path }
+        for x in centres {
+            let circle = Path(ellipseIn: CGRect(x: x - notchRadius, y: y - notchRadius,
+                                                width: 2 * notchRadius, height: 2 * notchRadius))
+            path = path.subtracting(circle)
+        }
+        // Round the points where a notch meets the edge: shrink the shape by the fillet radius,
+        // then grow it back with round joins (which only rounds outward corners).
+        let fillet = StrokeStyle(lineWidth: 2 * filletRadius, lineJoin: .round)
+        let shrunk = path.subtracting(path.strokedPath(fillet))
+        return shrunk.union(shrunk.strokedPath(fillet))
+    }
+}
+
+/// The round link button: amber and glowing when the pair is linked.
+struct LinkButton: View {
+    @Binding var isOn: Bool
+    @Environment(\.zoom) private var zoom
+
+    var body: some View {
+        let size = ChannelStripView.linkSize * zoom
+        Button { isOn.toggle() } label: {
+            Image(systemName: "link")
+                .zoomedFont(size: 9, weight: .bold)
+                .foregroundStyle(isOn ? Color.black.opacity(0.85) : Color.primary)
+                .frame(width: size, height: size)
+                .background(Circle().fill(isOn ? Color.amber : Color(white: 0.36)))
+                .shadow(color: Color.amber.opacity(isOn ? 0.55 : 0), radius: 3 * zoom)
+                .shadow(color: Color.amber.opacity(isOn ? 0.26 : 0), radius: 6.5 * zoom)
+                // Clear space round it: the strips beside it are notched, so it sits in a gap.
+                .padding(ChannelStripView.linkRing * zoom)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Link")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

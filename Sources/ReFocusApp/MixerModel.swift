@@ -56,6 +56,17 @@ final class MixerModel {
 
     func resetToDefault() { replaceState(.defaultState(for: device)) }
 
+    /// ⌘-click on M or S: this channel alone on in the mix, every other off; or, when it
+    /// already was the only one on, off again.
+    func setExclusive(_ flag: WritableKeyPath<ChannelStrip, Bool>, slot: Int, mix: Int) {
+        guard var channels = state.stereoMixes?[mix].channels else { return }
+        let alone = channels[slot][keyPath: flag]
+            && !channels.indices.contains { $0 != slot && channels[$0][keyPath: flag] }
+        for i in channels.indices { channels[i][keyPath: flag] = !alone && i == slot }
+        state.stereoMixes![mix].channels = channels
+        changed()
+    }
+
     // MARK: Mixer operations
 
     func isRouted(mix: Int, to pair: DeviceModel.OutputPair) -> Bool {

@@ -352,15 +352,20 @@ struct StripToggle: View {
     var offTint: Color?
     var glow = 1.0
     var large = false
+    /// What a ⌘-click does instead of toggling, if anything.
+    var commandClick: (() -> Void)? = nil
     var help: String
 
     var body: some View {
         Toggle(isOn: $isOn) {
             Text(title)
                 .zoomedFont(size: large ? Font.TextStyle.callout.pointSize : 11, weight: .semibold)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
         }
-        .toggleStyle(GlowToggleStyle(tint: tint, offTint: offTint, glow: glow, large: large))
+        .toggleStyle(GlowToggleStyle(tint: tint, offTint: offTint, glow: glow, large: large,
+                                     commandClick: commandClick))
         .help(help)
     }
 }
@@ -368,8 +373,10 @@ struct StripToggle: View {
 extension Color {
     /// Warm amber, like an old VU meter's backlight.
     static let amber = Color(red: 1, green: 0.62, blue: 0.1)
-    /// Deeper than amber, so Solo stands apart from PFL beside it.
+    /// Deeper than amber.
     static let solo = Color(red: 1, green: 0.4, blue: 0.05)
+    /// Light blue, for pre-fade listen.
+    static let pfl = Color(red: 0.4, green: 0.78, blue: 1)
 }
 
 /// A button-style toggle that lights up in its colour when on, like a console's LED
@@ -382,6 +389,7 @@ struct GlowToggleStyle: ToggleStyle {
     var glow = 1.0
     /// Taller, like a large control (the monitor section's buttons).
     var large = false
+    var commandClick: (() -> Void)? = nil
     @Environment(\.zoom) private var zoom
     @Environment(\.isEnabled) private var isEnabled
 
@@ -391,7 +399,7 @@ struct GlowToggleStyle: ToggleStyle {
         let strength = (configuration.isOn ? 1.0 : 0.4) * glow
         return configuration.label
             .foregroundStyle(configuration.isOn ? Self.text(on: tint) : (offTint == nil ? .primary : .secondary))
-            .padding(.horizontal, 6 * zoom)
+            .padding(.horizontal, (large ? 6 : 2) * zoom)
             .frame(minHeight: (large ? 28 : 19) * zoom)
             .background {
                 if let lit {
@@ -408,7 +416,13 @@ struct GlowToggleStyle: ToggleStyle {
                 }
             }
             .contentShape(shape)
-            .onTapGesture { configuration.isOn.toggle() }
+            .onTapGesture {
+                if let commandClick, NSEvent.modifierFlags.contains(.command) {
+                    commandClick()
+                } else {
+                    configuration.isOn.toggle()
+                }
+            }
             .opacity(isEnabled ? 1 : 0.45)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
