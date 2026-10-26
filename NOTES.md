@@ -29,6 +29,27 @@ marked "untested"; findings below override it where they differ.
 - Headphone jack 1 carries line outputs 1/2 (`0x33` channels 0/1), the pair Linux
   calls "Monitor".
 
+| Output 1 mute | 0x0a | 0x01 | 1 | 1 = muted (left went silent), 0 = unmuted. Only the low byte is the flag: reads return `xx 0d`, the `0d` is constant. |
+
+## Hazard: requests that hang the device
+
+- `CS_MEM` GET unit 0x3c `wValue 0x0004` (MixControl `getMonPot`, 4 bytes) stalled
+  (`0xe0004051`). Afterwards every control request failed with `0xe00002ed` (not
+  responding) although the device stayed enumerated. Do not send it. Recovery: power-cycle.
+
+- CUR GET on unit 0x14 (MixControl `getMonPad`, `setMonMono` targets) fails with
+  `0xe000404f`, but the device keeps responding. Unit 0x14 probably belongs to other models.
+
+## Front-panel controls
+
+- The Monitor knob only affects the main (line) outputs; the two headphone knobs are
+  separate and analog.
+- Turning the Monitor knob fully down changed nothing in any safe read (`probe/snapshot.sh`:
+  clock, sync, all output volumes and mutes, input switches). Its position is only exposed
+  by the `CS_MEM 0x0004` read that hangs the unit.
+- The knob assignment write (`CS_MEM 0x000a`) is untested; `ScarlettState.knobOutputs`
+  defaults to `nil` so presets don't send it. Testing it needs speakers on the main outs.
+
 ## Writes accepted but no audible effect
 
 - Volume on `0x0a`/`0x02` channels 3, 4 (Linux "Headphone"): stored and read back,

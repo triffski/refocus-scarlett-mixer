@@ -57,8 +57,9 @@ public struct ScarlettState: Codable, Equatable, Sendable {
 
     public var clock: ClockSource
     /// Outputs whose level follows the front-panel monitor knob (MixControl "monset").
-    /// Software volume on these outputs is likely overridden by the knob.
-    public var knobOutputs: [Bool]
+    /// `nil` leaves the device's setting alone: the write is untested on this unit, and a
+    /// related memory read hangs it.
+    public var knobOutputs: [Bool]?
     public var masterVolume: Double
     public var masterMute: Bool
     public var outputs: [Output]
@@ -66,7 +67,7 @@ public struct ScarlettState: Codable, Equatable, Sendable {
     public var mixer: Mixer
     public var inputs: Inputs
 
-    public init(clock: ClockSource, knobOutputs: [Bool], masterVolume: Double, masterMute: Bool,
+    public init(clock: ClockSource, knobOutputs: [Bool]?, masterVolume: Double, masterMute: Bool,
                 outputs: [Output], capture: [Source], mixer: Mixer, inputs: Inputs) {
         self.clock = clock
         self.knobOutputs = knobOutputs
@@ -80,11 +81,11 @@ public struct ScarlettState: Codable, Equatable, Sendable {
 
     /// Straight-through routing: computer playback 1–6 to the outputs, hardware inputs to
     /// the computer, mixer inputs as in Linux `matrix_mux_init`, every mixer gain silent.
-    /// The monitor knob controls line outputs 1–2.
+    /// The monitor knob assignment is left as the device has it.
     public static var `default`: ScarlettState {
         ScarlettState(
             clock: .internal,
-            knobOutputs: [true, true, false, false, false, false],
+            knobOutputs: nil,
             masterVolume: 0,
             masterMute: false,
             outputs: (1...outputCount).map { Output(source: .pcm($0)) },
@@ -121,7 +122,7 @@ public struct ScarlettState: Codable, Equatable, Sendable {
         }
 
         try count("outputs", outputs.count, Self.outputCount)
-        try count("knobOutputs", knobOutputs.count, Self.outputCount)
+        if let knobOutputs { try count("knobOutputs", knobOutputs.count, Self.outputCount) }
         try count("capture", capture.count, Self.captureCount)
         try count("mixer.inputs", mixer.inputs.count, Self.mixerInputCount)
         try count("mixer.gains", mixer.gains.count, Self.mixerInputCount)
@@ -151,9 +152,11 @@ public struct ScarlettState: Codable, Equatable, Sendable {
 
         // Monitor knob assignment: bitmask of outputs, CS_MEM wValue 0x000a on the mixer unit,
         // 4 bytes (MixControl setMonitorGainSet).
-        let knobMask = knobOutputs.enumerated().reduce(UInt32(0)) { $1.element ? $0 | 1 << $1.offset : $0 }
-        r.append(Request(kind: .mem, unit: Unit.mixer, control: 0x00, channel: 0x0a,
-                         data: (0..<4).map { UInt8(truncatingIfNeeded: knobMask >> (8 * $0)) }))
+        if let knobOutputs {
+            let knobMask = knobOutputs.enumerated().reduce(UInt32(0)) { $1.element ? $0 | 1 << $1.offset : $0 }
+            r.append(Request(kind: .mem, unit: Unit.mixer, control: 0x00, channel: 0x0a,
+                             data: (0..<4).map { UInt8(truncatingIfNeeded: knobMask >> (8 * $0)) }))
+        }
 
         // Outputs: mute switch writes 1 = muted (Linux inverts the ALSA switch).
         // Output n uses channel n+1 on the gain unit; channel 0 is the master.

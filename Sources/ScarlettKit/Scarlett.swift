@@ -41,13 +41,6 @@ public final class Scarlett {
         return b.first == 1
     }
 
-    /// Front-panel monitor knob position in dB (0 = fully up), as MixControl's getMonPot reads it.
-    public func monitorKnobLevel() throws -> Int {
-        let b = try transport.read(Request(kind: .mem, unit: Unit.mixer, control: 0x00, channel: 0x04,
-                                           data: []), length: 4)
-        return -Int(b.first ?? 0)
-    }
-
     public func sampleRate() throws -> Int {
         let b = try transport.read(Request(unit: Unit.sampleRate, control: 0x01, channel: 0, data: []),
                                    length: 4)

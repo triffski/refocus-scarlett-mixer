@@ -44,8 +44,9 @@ import Testing
 @Suite struct StateTests {
     @Test func defaultStateWritesEveryControl() throws {
         let r = try ScarlettState.default.requests()
-        // knob mask 1 + master 2 + outputs 6×3 + capture 6 + mixer 18×(1+8) + inputs 6 + clock 1
-        #expect(r.count == 1 + 2 + 18 + 6 + 162 + 6 + 1)
+        // master 2 + outputs 6×3 + capture 6 + mixer 18×(1+8) + inputs 6 + clock 1
+        #expect(r.count == 2 + 18 + 6 + 162 + 6 + 1)
+        #expect(!r.contains { $0.kind == .mem })
         #expect(Set(r.map { [$0.kind.rawValue, $0.unit, $0.control, $0.channel] }).count == r.count)
     }
 

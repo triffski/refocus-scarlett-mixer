@@ -1,13 +1,15 @@
 // Single-control get/set for the Focusrite Scarlett 6i6 Gen 1 (USB 1235:8012).
 //
-// Sends UAC2 CS_CUR requests only. It cannot send CS_MEM writes, so it can
-// never issue the save-to-hardware command: anything set here is lost on
+// Sends UAC2 CS_CUR requests, and CS_MEM requests except wValue 0x005a, so it
+// can never issue the save-to-hardware command: anything set here is lost on
 // power-cycle.
 //
 // Usage:
 //   ctl get <unit> <control> <channel> [len]
 //   ctl set <unit> <control> <channel> <value> [len]
 //   ctl setdb <unit> <control> <channel> <dB>          (S16, 1/256 dB steps)
+//   ctl memget <unit> <wValue> <len>
+//   ctl memset <unit> <wValue> <byte>...
 // Numbers accept 0x prefixes. len defaults to 2.
 //
 // Build: clang -Wall -O2 -framework IOKit -framework CoreFoundation ctl.c -o ctl
@@ -23,16 +25,18 @@
 #define PID 0x8012
 
 #define UAC2_CS_CUR 0x01
+#define UAC2_CS_MEM 0x03
+#define SAVE_WVALUE 0x005a
 #define CTRL_INTF 0
 
 static IOUSBDeviceInterface **dev;
 
-static IOReturn request(int dir, uint8_t unit, uint16_t wValue, void *buf, uint16_t len,
-			uint32_t *done)
+static IOReturn request_kind(int dir, uint8_t breq, uint8_t unit, uint16_t wValue, void *buf,
+			     uint16_t len, uint32_t *done)
 {
 	IOUSBDevRequestTO r = {
 		.bmRequestType = USBmakebmRequestType(dir, kUSBClass, kUSBInterface),
-		.bRequest = UAC2_CS_CUR,
+		.bRequest = breq,
 		.wValue = wValue,
 		.wIndex = (uint16_t)((unit << 8) | CTRL_INTF),
 		.wLength = len,
@@ -44,6 +48,12 @@ static IOReturn request(int dir, uint8_t unit, uint16_t wValue, void *buf, uint1
 	if (done)
 		*done = r.wLenDone;
 	return kr;
+}
+
+static IOReturn request(int dir, uint8_t unit, uint16_t wValue, void *buf, uint16_t len,
+			uint32_t *done)
+{
+	return request_kind(dir, UAC2_CS_CUR, unit, wValue, buf, len, done);
 }
 
 static IOUSBDeviceInterface **open_device(void)
@@ -79,8 +89,45 @@ static void usage(void)
 {
 	fprintf(stderr, "usage: ctl get <unit> <control> <channel> [len]\n"
 			"       ctl set <unit> <control> <channel> <value> [len]\n"
-			"       ctl setdb <unit> <control> <channel> <dB>\n");
+			"       ctl setdb <unit> <control> <channel> <dB>\n"
+			"       ctl memget <unit> <wValue> <len>\n"
+			"       ctl memset <unit> <wValue> <byte>...\n");
 	exit(2);
+}
+
+static int mem(int argc, char **argv)
+{
+	uint8_t unit = (uint8_t)strtol(argv[2], NULL, 0);
+	uint16_t wValue = (uint16_t)strtol(argv[3], NULL, 0);
+	uint8_t b[64] = {0};
+	uint32_t done = 0;
+	IOReturn kr;
+
+	if (wValue == SAVE_WVALUE) {
+		fprintf(stderr, "refusing wValue 0x005a (save to hardware)\n");
+		return 2;
+	}
+	if (!strcmp(argv[1], "memget")) {
+		uint16_t len = (uint16_t)strtol(argv[4], NULL, 0);
+		if (len > sizeof b)
+			usage();
+		kr = request_kind(kUSBIn, UAC2_CS_MEM, unit, wValue, b, len, &done);
+	} else {
+		if (argc - 4 > (int)sizeof b)
+			usage();
+		for (int i = 4; i < argc; i++)
+			b[done++] = (uint8_t)strtol(argv[i], NULL, 0);
+		kr = request_kind(kUSBOut, UAC2_CS_MEM, unit, wValue, b, (uint16_t)done, &done);
+	}
+	if (kr != kIOReturnSuccess) {
+		fprintf(stderr, "%s failed: 0x%x\n", argv[1], kr);
+		return 1;
+	}
+	printf("%s unit 0x%02x wValue 0x%04x: %u bytes:", argv[1], unit, wValue, done);
+	for (uint32_t i = 0; i < done; i++)
+		printf(" %02x", b[i]);
+	printf("\n");
+	return 0;
 }
 
 int main(int argc, char **argv)
@@ -88,6 +135,16 @@ int main(int argc, char **argv)
 	if (argc < 5)
 		usage();
 	const char *cmd = argv[1];
+	if (!strcmp(cmd, "memget") || !strcmp(cmd, "memset")) {
+		dev = open_device();
+		if (!dev) {
+			fprintf(stderr, "Scarlett 6i6 (1235:8012) not found\n");
+			return 1;
+		}
+		int rc = mem(argc, argv);
+		(*dev)->Release(dev);
+		return rc;
+	}
 	uint8_t unit = (uint8_t)strtol(argv[2], NULL, 0);
 	uint8_t control = (uint8_t)strtol(argv[3], NULL, 0);
 	uint8_t ch = (uint8_t)strtol(argv[4], NULL, 0);
