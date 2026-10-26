@@ -209,8 +209,6 @@ private struct HeaderBar: View {
                     }
                 }
                 .frame(maxWidth: 130 * Double(model.device.stereoMixCount))
-                // Centre over the mixer itself, not over the Monitor panel beside it.
-                .padding(.trailing, showOutputs ? ContentView.monitorPanelWidth : 0)
             }
         }
         .background(Color(white: 0.14))
