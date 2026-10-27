@@ -312,6 +312,19 @@ import Testing
         #expect(old.channelNames.allSatisfy { $0 == nil })
     }
 
+    @Test func unlinkingKeepsThePairsSettings() {
+        var s = ScarlettState.default
+        s.setLinked(3, true)                       // slots 6 + 7
+        s.stereoMixes![0].channels[6].level = -9
+        s.stereoMixes![0].channels[6].mute = true
+        s.stereoMixes![0].channels[6].pan = -0.3   // balance L 30
+        s.stereoMixes![0].channels[7].level = -40  // left over from before linking
+        s.setLinked(3, false)
+        let left = s.stereoMixes![0].channels[6], right = s.stereoMixes![0].channels[7]
+        #expect(right.level == -9 && right.mute)
+        #expect(left.pan == -1 && abs(right.pan - 0.4) < 1e-9)
+    }
+
     @Test func mixNamesFallBackToLetters() throws {
         var s = ScarlettState.default
         s.renameMix(1, to: " Drums ")

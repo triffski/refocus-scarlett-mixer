@@ -26,31 +26,21 @@ struct DeviceView: View {
         .navigationTitle("Device")
     }
 
-    @ViewBuilder
     private var shortcuts: some View {
-        Section("Keyboard") {
-            ForEach(Self.keys, id: \.0) { action, keys in
+        Section("Shortcuts") {
+            ForEach(Self.shortcutList, id: \.0) { action, keys in
                 LabeledContent(action) { Text(keys).foregroundStyle(.secondary) }
-            }
-        }
-        Section("Mouse") {
-            ForEach(Self.mouse, id: \.0) { action, how in
-                LabeledContent(action) { Text(how).foregroundStyle(.secondary) }
             }
         }
     }
 
-    private static let keys = [
+    private static let shortcutList = [
         ("Mixer", "⌘1"), ("Routing", "⌘2"), ("Device", "⌘3"),
         ("Open Preset", "⌘O"), ("Save Preset", "⌘S"),
         ("Save to Hardware", "⇧⌘S"), ("Reset to Default Setup", "⌘D"),
         ("Zoom In", "⌘+"), ("Zoom Out", "⌘−"), ("Actual Size", "⌘0"),
-    ]
-
-    private static let mouse = [
-        ("Fader to 0 dB", "Double-click"), ("Centre pan or balance", "Double-click"),
-        ("Monitor level to 0 dB", "Double-click dial"), ("Clear clip light", "Click meter"),
-        ("Mute or solo only this channel", "⌘-click M or S"),
+        ("0 dB Reset", "Double-click fader/knob"), ("Centre Reset", "Double-click pan/balance"),
+        ("Mute/Solo Exclusive", "⌘-click M/S"), ("Clear Clipping", "Click LED"),
     ]
 
     @ViewBuilder

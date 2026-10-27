@@ -136,13 +136,34 @@ extension ScarlettState {
     /// stereo partner of the first, as MixControl's stereo strips do.
     public mutating func setLinked(_ pair: Int, _ on: Bool) {
         guard linkedPairs.indices.contains(pair) else { return }
+        guard linkedPairs[pair] != on else { return }
         linkedPairs[pair] = on
         if on {
             if let partner = mixer.inputs[2 * pair].stereoPartner, device.mixerInputSources.contains(partner) {
                 mixer.inputs[2 * pair + 1] = partner
             }
             centreBalance(pair)
+        } else {
+            splitPair(pair)
         }
+    }
+
+    /// Unlinking keeps what the pair sounded like: both channels take the pair's level, mute
+    /// and solo, panned hard left and right with the balance carried over (a balance of L 30
+    /// leaves the left channel hard left and the right one at R 40).
+    mutating func splitPair(_ pair: Int) {
+        guard var mixes = stereoMixes else { return }
+        let (l, r) = (2 * pair, 2 * pair + 1)
+        for k in mixes.indices where mixes[k].channels.indices.contains(r) {
+            let pairStrip = mixes[k].channels[l]
+            let balance = min(max(pairStrip.pan, -1), 1)
+            mixes[k].channels[r].level = pairStrip.level
+            mixes[k].channels[r].mute = pairStrip.mute
+            mixes[k].channels[r].solo = pairStrip.solo
+            mixes[k].channels[l].pan = balance > 0 ? -1 + 2 * balance : -1
+            mixes[k].channels[r].pan = balance < 0 ? 1 + 2 * balance : 1
+        }
+        stereoMixes = mixes
     }
 
     /// A linked pair's first strip holds its balance; start it centred in every mix
