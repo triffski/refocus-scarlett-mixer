@@ -7,6 +7,8 @@ ReFocus controls routing, the internal mixer, outputs, input switches and the mo
 section directly over USB, with no driver to install. It follows the feature set of
 Scarlett MixControl and the look of Focusrite Control 2.
 
+<img width="1375" height="719" alt="image" src="https://github.com/user-attachments/assets/2b94f07b-fac9-48dd-9f26-3e0015f4ce99" />
+
 | Model | Status |
 |---|---|
 | Scarlett 6i6 (1st Gen) | Tested |
