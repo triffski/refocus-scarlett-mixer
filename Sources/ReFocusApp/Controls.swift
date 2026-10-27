@@ -330,13 +330,13 @@ struct SourceMenuItems: View {
     private var groups: [(String, [Source])] {
         let order: [(String, (Source) -> Bool)] = [
             ("", { $0 == .off }),
-            ("Playback", { if case .pcm = $0 { true } else { false } }),
             ("Hardware Inputs", {
                 switch $0 {
                 case .analog, .spdif, .adat: true
                 default: false
                 }
             }),
+            ("Playback", { if case .pcm = $0 { true } else { false } }),
             ("Mixes", { if case .mix = $0 { true } else { false } }),
         ]
         return order.map { ($0.0, choices.filter($0.1)) }.filter { !$0.1.isEmpty }

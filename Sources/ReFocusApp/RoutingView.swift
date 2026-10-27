@@ -32,6 +32,9 @@ struct RoutingView: View {
                 }
             }
             .padding(16 * zoom)
+            // Routing reaches the device only while it's connected.
+            .disabled(!model.connected)
+            .opacity(model.connected ? 1 : 0.45)
             .frame(maxWidth: 1100 * zoom, alignment: .leading)
             .frame(maxWidth: .infinity)
         }

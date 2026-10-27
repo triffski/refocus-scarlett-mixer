@@ -8,6 +8,7 @@ struct SceneCommands {
     var savePreset: () -> Void
     var saveToHardware: () -> Void
     var resetToDefault: () -> Void
+    var showAbout: () -> Void
     var canSaveToHardware: Bool
 }
 

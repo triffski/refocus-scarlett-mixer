@@ -64,6 +64,8 @@ struct OutputsPanel: View {
             }
 
             Spacer()
+
+            DeviceStatusBox()
         }
         .padding(16 * zoom)
     }
@@ -141,5 +143,61 @@ struct LevelDial: View {
         Circle()
             .trim(from: 0, to: Self.sweep * f)
             .rotation(.degrees(135))
+    }
+}
+
+/// The device's state at a glance, as MixControl's status panel had it: which interface,
+/// its sample rate, the clock source and whether the clock is locked.
+private struct DeviceStatusBox: View {
+    @Environment(MixerModel.self) private var model
+    @Environment(\.zoom) private var zoom
+
+    var body: some View {
+        let status = model.connected ? model.status : nil
+        Grid(alignment: .leading, horizontalSpacing: 10 * zoom, verticalSpacing: 5 * zoom) {
+            row("Device", model.connected ? "\(model.device.id.rawValue) 1st Gen" : "None")
+            row("Sample rate", status.map { Self.rate($0.sampleRate) } ?? "—")
+            row("Clock", model.connected ? Self.clock(model.state.clock) : "—")
+            GridRow {
+                label("Sync")
+                if let status {
+                    HStack(spacing: 5 * zoom) {
+                        Circle().fill(status.locked ? Color.green : Color.orange)
+                            .frame(width: 6 * zoom, height: 6 * zoom)
+                        Text(status.locked ? "Locked" : "Not locked")
+                    }
+                } else {
+                    Text("—")
+                }
+            }
+        }
+        .zoomedFont(.caption)
+        .padding(10 * zoom)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.black.opacity(0.25), in: RoundedRectangle(cornerRadius: 8 * zoom, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8 * zoom, style: .continuous).strokeBorder(.separator))
+    }
+
+    private func row(_ title: String, _ value: String) -> some View {
+        GridRow {
+            label(title)
+            Text(value)
+        }
+    }
+
+    private func label(_ title: String) -> some View {
+        Text(title).foregroundStyle(.secondary)
+    }
+
+    private static func rate(_ hz: Int) -> String {
+        hz % 1000 == 0 ? "\(hz / 1000) kHz" : String(format: "%.1f kHz", Double(hz) / 1000)
+    }
+
+    private static func clock(_ clock: ScarlettState.ClockSource) -> String {
+        switch clock {
+        case .internal: "Internal"
+        case .spdif: "S/PDIF"
+        case .adat: "ADAT"
+        }
     }
 }

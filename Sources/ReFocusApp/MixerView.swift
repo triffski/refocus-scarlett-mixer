@@ -114,6 +114,8 @@ private struct RoutedToBar: View {
             HStack(spacing: 6 * zoom) {
                 Text("Routed to")
                 Image(systemName: "arrow.right")
+                    // Hangs off the arrow, which doesn't move as routing chips come and go.
+                    .popover(isPresented: $editing, arrowEdge: .bottom) { editor }
             }
             .foregroundStyle(.secondary)
             let routed = model.device.outputPairs.filter { model.isRouted(mix: mix, to: $0) }
@@ -135,24 +137,28 @@ private struct RoutedToBar: View {
             }
             .buttonStyle(.borderless)
             .help("Edit routing")
-            .popover(isPresented: $editing, arrowEdge: .bottom) {
-                Form {
-                    Section(model.state.mixName(mix)) {
-                        ForEach(model.device.outputPairs, id: \.left) { pair in
-                            Toggle(pair.title, isOn: Binding(
-                                get: { model.isRouted(mix: mix, to: pair) },
-                                set: { model.route(mix: mix, to: pair, $0) }))
-                        }
-                    }
-                }
-                .formStyle(.grouped)
-                .frame(width: 260 * zoom)
-            }
             Spacer()
         }
         .frame(height: 24 * zoom)  // same height with or without routing chips
         .padding(.horizontal, 16 * zoom)
         .padding(.vertical, 8 * zoom)
+        // Routing reaches the device only while it's connected.
+        .disabled(!model.connected)
+        .opacity(model.connected ? 1 : 0.45)
+    }
+
+    private var editor: some View {
+        Form {
+            Section(model.state.mixName(mix)) {
+                ForEach(model.device.outputPairs, id: \.left) { pair in
+                    Toggle(pair.title, isOn: Binding(
+                        get: { model.isRouted(mix: mix, to: pair) },
+                        set: { model.route(mix: mix, to: pair, $0) }))
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 260 * zoom)
     }
 }
 
@@ -244,7 +250,7 @@ private struct ChannelStripView: View {
 
             // As wide as the colour line above it.
             PanSlider(pan: model.binding(strip.appending(path: \.pan)))
-                .help(linked ? "Balance" : "Pan")
+                .help("Pan")
                 .padding(.top, Self.panSpace * zoom)
                 .padding(.bottom, (Self.panSpace - Self.faderLift) * zoom)
 

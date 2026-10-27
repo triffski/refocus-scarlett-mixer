@@ -40,6 +40,7 @@ struct ReFocus: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1180, height: 760)
         .commands {
+            AboutCommand()
             ReFocusCommands()
             ZoomCommands()
         }
@@ -80,6 +81,7 @@ struct ContentView: View {
     @State private var importing = false
     @State private var confirmSave = false
     @State private var confirmReset = false
+    @State private var showingAbout = false
     @AppStorage(Zoom.key) private var savedZoom = 1.0
     /// The zoom the window's minimum size follows. Raised only after the window has grown
     /// (see body), lowered at once.
@@ -123,10 +125,12 @@ struct ContentView: View {
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         if showOutputs || Snapshot.directory != nil {
-                            Divider()
                             OutputsPanel()
                                 .frame(width: Self.monitorPanelWidth * zoom)
                                 .background(Sidebar.background)
+                                // The dividing line is the panel's own edge, so it slides with
+                                // it rather than appearing at once over the page.
+                                .overlay(alignment: .leading) { Divider() }
                                 .frame(maxHeight: .infinity)
                                 .transition(.move(edge: .trailing))
                         }
@@ -137,6 +141,26 @@ struct ContentView: View {
             }
         }
         .ignoresSafeArea()
+        // About sits over the window, which blurs and dims behind it.
+        .blur(radius: showingAbout ? 12 : 0)
+        .overlay {
+            if showingAbout {
+                ZStack {
+                    Color.black.opacity(0.3)
+                        .ignoresSafeArea()
+                        .onTapGesture { showingAbout = false }
+                    AboutView()
+                        .background(Color(white: 0.16), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.separator))
+                        .shadow(color: .black.opacity(0.5), radius: 24, y: 8)
+                    Button("") { showingAbout = false }
+                        .keyboardShortcut(.cancelAction)
+                        .hidden()
+                }
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: showingAbout)
         // Follows minimumZoom rather than the zoom: raising the minimum in the same update as
         // the zoom makes AppKit enlarge the window mid-update, before Zoom.resizeWindow does.
         .frame(minWidth: Zoom.minimumSize.width * (minimumZoom ?? zoom),
@@ -185,6 +209,7 @@ struct ContentView: View {
             savePreset: { exporting = true },
             saveToHardware: { if model.connected { confirmSave = true } },
             resetToDefault: { confirmReset = true },
+            showAbout: { showingAbout = true },
             canSaveToHardware: model.connected)
     }
 

@@ -8,23 +8,28 @@ struct DeviceView: View {
 
     var body: some View {
         // The shortcuts in a second column when there's room, else below the settings.
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 0) {
-                Form { settings }
-                    .formStyle(.grouped)
-                    .frame(minWidth: 460 * zoom)
-                Form { shortcuts }
-                    .formStyle(.grouped)
-                    .frame(width: 340 * zoom)
+        GeometryReader { geo in
+            if geo.size.width >= Self.twoColumnWidth * zoom {
+                HStack(alignment: .top, spacing: 0) {
+                    Form { settings }
+                        .formStyle(.grouped)
+                    Form { shortcuts }
+                        .formStyle(.grouped)
+                        .frame(width: 320 * zoom)
+                }
+            } else {
+                Form {
+                    settings
+                    shortcuts
+                }
+                .formStyle(.grouped)
             }
-            Form {
-                settings
-                shortcuts
-            }
-            .formStyle(.grouped)
         }
         .navigationTitle("Device")
     }
+
+    /// Narrower than this, the shortcuts go below the settings.
+    private static let twoColumnWidth = 680.0
 
     private var shortcuts: some View {
         Section("Shortcuts") {
@@ -39,7 +44,7 @@ struct DeviceView: View {
         ("Open Preset", "⌘O"), ("Save Preset", "⌘S"),
         ("Save to Hardware", "⇧⌘S"), ("Reset to Default Setup", "⌘D"),
         ("Zoom In", "⌘+"), ("Zoom Out", "⌘−"), ("Actual Size", "⌘0"),
-        ("0 dB Reset", "Double-click fader/knob"), ("Centre Reset", "Double-click pan/balance"),
+        ("0 dB Reset", "Double-click fader/knob"), ("Centre Reset", "Double-click pan"),
         ("Mute/Solo Exclusive", "⌘-click M/S"), ("Clear Clipping", "Click LED"),
     ]
 
