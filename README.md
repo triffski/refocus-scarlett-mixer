@@ -1,11 +1,12 @@
 # ReFocus
 
-ReFocus is a modern macOS mixer built for 1st Gen Focusrite Scarlett audio interfaces, which are no longer supported by the official MixControl software. 
+ReFocus is a modern macOS mixer built for 1st Gen Focusrite Scarlett audio interfaces, which are no longer supported by the official MixControl software. It controls routing, the internal mixer, outputs, input switches and monitor section directly over USB, with no driver installation needed.
 
-It controls routing, the internal mixer, outputs, input switches and monitor section directly over USB, with no driver installation needed.
-
-The goal is to make the functionality of Scarlett MixControl available in modern versions of MacOS, with a look closer to Focusrite Control 2. A brushed metal skin pack is as yet unconfirmed.
+The goal is to make the functionality of MixControl available in modern versions of MacOS, with aesthetics closer to Focusrite's more modern mixer apps.
 <br>
+
+<img width="1742" height="678" alt="image" src="https://github.com/user-attachments/assets/4ffbc37d-da5e-4e25-bad3-f0e55428808b" />
+<br><br>
 
 | Model | Status |
 |---|---|
@@ -14,7 +15,9 @@ The goal is to make the functionality of Scarlett MixControl available in modern
 
 ## Build
 
-Needs macOS 14 or later and the Xcode Command Line Tools.
+Requirements: 
+- macOS 14 or later
+- Xcode Command Line Tools
 
 ```sh
 scripts/build-app.sh      # builds build/ReFocus.app
@@ -28,6 +31,5 @@ scripts/test.sh           # runs the ReFocusKit tests
 
 ## Trademarks
 
-ReFocus is an independent project, not affiliated with or endorsed by Focusrite.
-
+ReFocus is an independent project, not affiliated with or endorsed by Focusrite. 
 Focusrite, Scarlett and MixControl are trademarks of Focusrite Audio Engineering Ltd, used here only to reference compatible hardware.
