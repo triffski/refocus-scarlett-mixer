@@ -92,10 +92,10 @@ struct LevelMeter: View {
                         .shadow(color: .green.opacity(0.55), radius: 7 * zoom)
                     if let peak, peak > Self.floor {
                         Rectangle()
-                            .fill(peakColor(peak))
+                            .fill(Self.peakColor(peak))
                             .frame(height: 2 * zoom)
-                            .shadow(color: peakColor(peak).opacity(0.95), radius: 2 * zoom)
-                            .shadow(color: peakColor(peak).opacity(0.6), radius: 5 * zoom)
+                            .shadow(color: Self.peakColor(peak).opacity(0.95), radius: 2 * zoom)
+                            .shadow(color: Self.peakColor(peak).opacity(0.6), radius: 5 * zoom)
                             .offset(y: -(h * fraction(peak) - zoom))
                     }
                 }
@@ -111,7 +111,7 @@ struct LevelMeter: View {
         return min(max((dB - Self.floor) / -Self.floor, 0), 1)
     }
 
-    private func peakColor(_ dB: Double) -> Color {
+    static func peakColor(_ dB: Double) -> Color {
         dB > -3 ? .red : dB > -12 ? .yellow : .green
     }
 }
@@ -144,5 +144,31 @@ struct SourceMeters: View {
         .contentShape(Rectangle())
         .onTapGesture { store.clearClip(sources) }
         .help(sources.contains(where: store.clipped.contains) ? "Clear clip" : "")
+    }
+}
+
+/// The highest level a strip's meters have shown, held until clicked, as MixControl's
+/// maximum-level readout; coloured as the meter's peak line.
+struct PeakReadout: View {
+    @Environment(MixerModel.self) private var model
+    let sources: [Source]
+    /// Post-fader offset in dB per source, as for `SourceMeters`.
+    var gains: [Double]? = nil
+    @State private var peak = -Double.infinity
+
+    var body: some View {
+        let store = model.meters
+        Text(formatDB(peak))
+            .zoomedFont(.caption, monospacedDigit: true)
+            .foregroundStyle(peak > -60 ? LevelMeter.peakColor(peak) : .secondary)
+            .contentShape(Rectangle())
+            .onTapGesture { peak = -.infinity }
+            .onChange(of: store.tick) {
+                let levels = sources.enumerated().compactMap { i, s -> Double? in
+                    let g = gains.map { $0.indices.contains(i) ? $0[i] : 0 } ?? 0
+                    return store.values?.level(of: s, on: model.device).map { Meters.dBFS($0) + g }
+                }
+                if let top = levels.max(), top > peak { peak = top }
+            }
     }
 }

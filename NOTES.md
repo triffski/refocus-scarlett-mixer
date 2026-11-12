@@ -71,7 +71,7 @@ while clipping). MixControl shifts right by 4.
 |---|---|---|---|
 | 0x0000 | 36 bytes | 12 | Hardware inputs: Analogue 1–4, S/PDIF L/R. Tracked a live signal on 1/2. |
 | 0x0001 | 16 | 16 | Mix buses A–H. Mix A L/R tracked inputs 1/2 once mixed in. |
-| 0x0003 | 12 | 12 | Playback 1–6. |
+| 0x0003 | 12 | 12 | Playback 1–6. Tracked audio playing from the Mac. |
 
 ## Writes accepted but no audible effect
 
@@ -133,7 +133,6 @@ only as unsupported devices; they hold no Gen 1 protocol.
 - Save to hardware: `CS_MEM` write, unit `0x3c`, `wValue 0x005a`, data `0xa5`.
 - Capture routing, input switches, clock source writes.
 - Whether Linux's control 0x00 for mixer gains does anything at all.
-- Playback meters with audio playing from the Mac.
 - 18i20 knob read-back: `CS_MEM 0x0004`, 4 bytes, byte 0 = attenuation, byte 2 = mute,
   byte 3 = dim (mapped from MixControl's `IFFMonitor` vtable: slots 0xb0/0xb8/0xc0 =
   setGainFromHW/setMuteFromHW/setDimFromHW). The app polls it at ~5 Hz only on an 18i20

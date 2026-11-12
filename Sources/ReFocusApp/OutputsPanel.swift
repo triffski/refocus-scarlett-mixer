@@ -53,6 +53,13 @@ struct OutputsPanel: View {
                     StripToggle(title: "R", isOn: model.binding(\.monitor.muteRight), tint: .red, large: true,
                                 help: "Mute right")
                 }
+                GridRow {
+                    // Sums through the mixer, so it needs a mix on a monitored output.
+                    StripToggle(title: "Mono", isOn: model.binding(\.monitor.mono), tint: .pfl, large: true,
+                                help: "Mono")
+                        .gridCellColumns(2)
+                        .disabled(model.state.monitoredMixes.isEmpty)
+                }
             }
 
             if model.device.hasDigitalKnob {

@@ -283,24 +283,23 @@ private struct HeaderBar: View {
             HStack(spacing: 14 * zoom) {
                 // Here rather than above the strips, so it doesn't move with the monitor panel.
                 if page == .mixer {
-                    Menu {
+                    HeaderMenu(title: "Copy Mix To") {
                         ForEach(0..<model.device.stereoMixCount, id: \.self) { k in
                             if k != mix {
                                 Button(model.state.mixName(k)) { model.copyMix(from: mix, to: k) }
                             }
                         }
-                    } label: {
-                        // Our own label, so it follows the zoomed font.
-                        HStack(spacing: 4 * zoom) {
-                            Text("Copy Mix To")
-                            Image(systemName: "chevron.down").zoomedFont(size: 9, weight: .bold)
-                        }
-                        .contentShape(Rectangle())
                     }
-                    .menuStyle(.button)
-                    .buttonStyle(.plain)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
+                }
+                // MixControl's routing presets: every analogue output pair to one source.
+                if page == .routing {
+                    HeaderMenu(title: "Route Outputs") {
+                        Button("DAW Tracking (Playback 1–2)") { model.routeAnalogOutputs(.dawTracking) }
+                        Button("Direct Monitoring (\(model.state.mixName(0)))") {
+                            model.routeAnalogOutputs(.directMonitoring)
+                        }
+                    }
+                    .disabled(!model.connected)
                 }
                 if page == .mixer, model.state.mixer.inputs.contains(.off) {
                     Toggle(isOn: $showOffChannels) {
@@ -428,6 +427,29 @@ private struct DeviceBadge: View {
 
     private func rate(_ hz: Int) -> String {
         hz % 1000 == 0 ? "\(hz / 1000) kHz" : String(format: "%.1f kHz", Double(hz) / 1000)
+    }
+}
+
+/// A text menu in the header bar, with our own label so it follows the zoomed font.
+private struct HeaderMenu<Items: View>: View {
+    @Environment(\.zoom) private var zoom
+    let title: String
+    @ViewBuilder var items: Items
+
+    var body: some View {
+        Menu {
+            items
+        } label: {
+            HStack(spacing: 4 * zoom) {
+                Text(title)
+                Image(systemName: "chevron.down").zoomedFont(size: 9, weight: .bold)
+            }
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
     }
 }
 

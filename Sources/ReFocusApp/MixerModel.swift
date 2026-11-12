@@ -83,6 +83,23 @@ final class MixerModel {
         changed()
     }
 
+    enum RoutingPreset {
+        /// Playback 1–2 on every analogue output pair: monitoring through the DAW.
+        case dawTracking
+        /// The first mix on every analogue output pair: inputs blended with playback in the
+        /// interface, without the computer's latency.
+        case directMonitoring
+    }
+
+    func routeAnalogOutputs(_ preset: RoutingPreset) {
+        for pair in device.outputPairs where pair.isAnalog {
+            let (l, r) = ScarlettState.buses(ofStereoMix: 0)
+            state.outputs[pair.left].source = preset == .dawTracking ? .pcm(1) : .mix(l)
+            state.outputs[pair.right].source = preset == .dawTracking ? .pcm(2) : .mix(r)
+        }
+        changed()
+    }
+
     func copyMix(from: Int, to: Int) {
         state.copyMix(from: from, to: to)
         changed()

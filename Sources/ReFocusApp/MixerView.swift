@@ -179,6 +179,8 @@ private struct ChannelStripView: View {
     static let spacing = 10.0
     static let padding = 8.0
     static let readoutHeight = 16.0
+    /// Between the fader level and the peak beside it.
+    static let readoutSpacing = 8.0
     static let buttonHeight = 19.0
     static let linkSize = 18.0
     /// Clear space between the link button and the notches around it: the gap between strips.
@@ -258,25 +260,22 @@ private struct ChannelStripView: View {
                 VerticalFader(dB: model.binding(strip.appending(path: \.level)),
                               tint: audible ? source.tint : .gray)
                 // Post-fader, so the meters show what each channel adds to the mix.
-                SourceMeters(sources: linked ? [source, model.state.mixer.inputs[slot + 1]] : [source],
-                             gains: (linked ? [slot, slot + 1] : [slot]).map {
-                                 model.state.stereoMixes![mix].meterGain(slot: $0, linked: model.state.linkedPairs)
-                             })
+                SourceMeters(sources: meterSources(linked: linked), gains: meterGains(linked: linked))
                     .padding(.vertical, VerticalFader.thumbHeight * zoom / 2)  // match the fader track's insets
             }
             .frame(maxHeight: .infinity)
 
             // dB readout; the link button sits beside it, inside the strip when it has no
             // partner beside it.
-            ZStack {
+            HStack(spacing: Self.readoutSpacing * zoom) {
                 Text(formatDB(model.state.stereoMixes![mix].channels[slot].level))
                     .zoomedFont(.caption, monospacedDigit: true)
                     .foregroundStyle(.secondary)
+                PeakReadout(sources: meterSources(linked: linked), gains: meterGains(linked: linked))
+                    .id(mix)  // each mix has its own peak
                 if pairing == .alone {
-                    HStack {
-                        Spacer(minLength: 0)
-                        linkButton(linked: linked)
-                    }
+                    Spacer(minLength: 0)
+                    linkButton(linked: linked)
                 }
             }
             .frame(height: Self.readoutHeight * zoom)
@@ -324,6 +323,16 @@ private struct ChannelStripView: View {
         .opacity(source == .off ? 0.5 : 1)
     }
 
+    private func meterSources(linked: Bool) -> [Source] {
+        linked ? [model.state.mixer.inputs[slot], model.state.mixer.inputs[slot + 1]] : [model.state.mixer.inputs[slot]]
+    }
+
+    private func meterGains(linked: Bool) -> [Double] {
+        (linked ? [slot, slot + 1] : [slot]).map {
+            model.state.stereoMixes![mix].meterGain(slot: $0, linked: model.state.linkedPairs)
+        }
+    }
+
     private func linkButton(linked: Bool) -> some View {
         LinkButton(isOn: Binding(get: { linked }, set: { on in
             withAnimation(.smooth(duration: 0.3)) { model.setLinked(slot / 2, on) }
@@ -354,6 +363,7 @@ private struct MixStripView: View {
 
     var body: some View {
         let defaultName = ScarlettState.stereoMixName(mix)
+        let (l, r) = ScarlettState.buses(ofStereoMix: mix)
         VStack(spacing: ChannelStripView.spacing * zoom) {
             StripHeader(tint: mixColor(mix)) {
                 InlineName(name: model.state.mixNames.indices.contains(mix) ? model.state.mixNames[mix] : nil,
@@ -368,14 +378,17 @@ private struct MixStripView: View {
                 .padding(.bottom, (ChannelStripView.panSpace - ChannelStripView.faderLift) * zoom)
             HStack(spacing: 2 * zoom) {
                 VerticalFader(dB: level, tint: model.state.stereoMixes![mix].mute ? .gray : mixColor(mix))
-                let (l, r) = ScarlettState.buses(ofStereoMix: mix)
                 SourceMeters(sources: [.mix(l), .mix(r)])
                     .padding(.vertical, VerticalFader.thumbHeight * zoom / 2)
             }
             .frame(maxHeight: .infinity)
-            Text(formatDB(level.wrappedValue))
-                .zoomedFont(.caption, monospacedDigit: true)
-                .foregroundStyle(.secondary)
+            HStack(spacing: ChannelStripView.readoutSpacing * zoom) {
+                Text(formatDB(level.wrappedValue))
+                    .zoomedFont(.caption, monospacedDigit: true)
+                    .foregroundStyle(.secondary)
+                PeakReadout(sources: [.mix(l), .mix(r)])
+                    .id(mix)
+            }
                 .frame(height: ChannelStripView.readoutHeight * zoom)
                 .padding(.top, -ChannelStripView.readoutLift * zoom)
                 .padding(.bottom, ChannelStripView.readoutBelow * zoom)

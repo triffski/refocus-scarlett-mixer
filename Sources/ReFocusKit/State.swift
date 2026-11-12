@@ -56,9 +56,12 @@ public struct ScarlettState: Equatable, Sendable {
         /// Front-panel knob controls `outputs` (CS_MEM 0x000a mask). nil leaves the device's
         /// setting alone; the write is untested.
         public var knobControl: Bool?
+        /// Left and right summed on the monitored outputs (see `applyMono`).
+        public var mono: Bool
 
         public init(outputs: [Int] = [0, 1], level: Double = 0, dim: Bool = false, mute: Bool = false,
-                    muteLeft: Bool = false, muteRight: Bool = false, knobControl: Bool? = nil) {
+                    muteLeft: Bool = false, muteRight: Bool = false, knobControl: Bool? = nil,
+                    mono: Bool = false) {
             self.outputs = outputs
             self.level = level
             self.dim = dim
@@ -66,6 +69,46 @@ public struct ScarlettState: Equatable, Sendable {
             self.muteLeft = muteLeft
             self.muteRight = muteRight
             self.knobControl = knobControl
+            self.mono = mono
+        }
+
+        /// Mono came later; files without it load with it off.
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            outputs = try c.decode([Int].self, forKey: .outputs)
+            level = try c.decode(Double.self, forKey: .level)
+            dim = try c.decode(Bool.self, forKey: .dim)
+            mute = try c.decode(Bool.self, forKey: .mute)
+            muteLeft = try c.decode(Bool.self, forKey: .muteLeft)
+            muteRight = try c.decode(Bool.self, forKey: .muteRight)
+            knobControl = try c.decodeIfPresent(Bool.self, forKey: .knobControl)
+            mono = try c.decodeIfPresent(Bool.self, forKey: .mono) ?? false
+        }
+    }
+
+    /// Stereo mixes feeding an output on the monitor: the ones Mono sums.
+    public var monitoredMixes: Set<Int> {
+        Set(monitor.outputs.compactMap { i -> Int? in
+            if case .mix(let bus) = outputs[i].source { bus / 2 } else { nil }
+        })
+    }
+
+    /// Monitor Mono. The device has no mono switch, so each mix feeding a monitored output
+    /// gets, from every input, half its left gain plus half its right on both buses: L and R
+    /// summed at −6 dB. Outputs fed straight from playback or an input stay stereo, and
+    /// other outputs on the same mix hear it in mono too.
+    mutating func applyMono() {
+        let off = Self.gainRange.lowerBound
+        func amplitude(_ dB: Double) -> Double { dB <= off ? 0 : pow(10, dB / 20) }
+        for k in monitoredMixes {
+            let (l, r) = Self.buses(ofStereoMix: k)
+            for i in mixer.gains.indices where r < mixer.gains[i].count {
+                let a = (amplitude(mixer.gains[i][l]) + amplitude(mixer.gains[i][r])) / 2
+                let dB = a > 1e-6 ? 20 * log10(a) : off
+                let g = dB < off + 1 ? off : min(dB, Self.gainRange.upperBound)
+                mixer.gains[i][l] = g
+                mixer.gains[i][r] = g
+            }
         }
     }
 
@@ -214,6 +257,7 @@ public struct ScarlettState: Equatable, Sendable {
         var r: [Request] = []
         var derived = self
         derived.applyStereoMixes()
+        if monitor.mono { derived.applyMono() }
 
         // Monitor knob assignment: bitmask of outputs, CS_MEM wValue 0x000a on the mixer unit,
         // 4 bytes (MixControl setMonitorGainSet).

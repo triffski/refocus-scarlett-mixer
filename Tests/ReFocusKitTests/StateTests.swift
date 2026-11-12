@@ -421,3 +421,35 @@ import Testing
         #expect(abs(m.meterGain(slot: 1, linked: links) - -8) < 0.001)
     }
 }
+
+@Suite struct MonitorMonoTests {
+    @Test func sumsMixesOnMonitoredOutputs() {
+        var s = ScarlettState.default
+        s.outputs[0].source = .mix(0)
+        s.outputs[1].source = .mix(1)
+        s.outputs[2].source = .mix(2)  // Mix B, not monitored
+        s.outputs[3].source = .mix(3)
+        s.monitor = .init(outputs: [0, 1], mono: true)
+        s.mixer.gains[0][0] = 0; s.mixer.gains[0][1] = -128  // hard left
+        s.mixer.gains[0][2] = 0; s.mixer.gains[0][3] = -128
+        s.applyMono()
+        #expect(abs(s.mixer.gains[0][0] - 20 * log10(0.5)) < 0.001)
+        #expect(s.mixer.gains[0][0] == s.mixer.gains[0][1])
+        #expect(s.mixer.gains[0][2] == 0 && s.mixer.gains[0][3] == -128)
+    }
+
+    @Test func playbackOnTheMonitorIsLeftAlone() {
+        var s = ScarlettState.default
+        s.monitor.mono = true
+        #expect(s.monitoredMixes.isEmpty)
+        let before = s.mixer.gains
+        s.applyMono()
+        #expect(s.mixer.gains == before)
+    }
+
+    @Test func olderFilesLoadWithMonoOff() throws {
+        let json = #"{"outputs":[0,1],"level":-10,"dim":false,"mute":false,"muteLeft":false,"muteRight":false}"#
+        let m = try JSONDecoder().decode(ScarlettState.Monitor.self, from: Data(json.utf8))
+        #expect(!m.mono && m.level == -10)
+    }
+}
