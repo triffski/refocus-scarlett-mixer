@@ -15,7 +15,7 @@ struct AboutCommand: Commands {
 
 /// The About card: logo, version, where the project lives, and that it isn't Focusrite's.
 struct AboutView: View {
-    static let repository = "github.com/triffski/refocus"
+    static let repository = "github.com/triffski/refocus-scarlett-mixer"
 
     var body: some View {
         VStack(spacing: 14) {
