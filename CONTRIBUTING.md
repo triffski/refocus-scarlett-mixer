@@ -7,7 +7,7 @@ same protocol. Layouts are taken from the Linux driver but are untested.
 
 If you own one, please take ReFocus for a spin and report your findings.
 
-Open an issue with the **Hardware report** template test with your model:
+Open an issue with the **Hardware report** template and test with your model:
 
 - if ReFocus finds the interface (the sidebar shows the model and "Connected")
 - if each output plays what Routing says it should
