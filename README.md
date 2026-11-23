@@ -20,8 +20,9 @@ Later Scarletts (2nd Gen onwards) use a different protocol and won't work.
 - Four stereo mixes with level, pan, mute, solo and pre-fade listen on every channel,
   linked stereo pairs, and names for channels and mixes
 - Live meters with peak hold and clip lights
-- Routing of every output and every channel recorded by the computer
-- Monitor section: level, dim, mute and left/right mute on the outputs you choose
+- Routing of every output and every channel recorded by the computer, with DAW Tracking and
+  Direct Monitoring presets
+- Monitor section: level, dim, mute, left/right mute and mono on the outputs you choose
 - Input switches (INST, PAD, HI GAIN) on the mixer strips
 - Sample rate and clock source
 - Presets saved as files, and the setup saved to the interface itself

@@ -3,9 +3,13 @@ import Foundation
 import PackageDescription
 
 // With only the Command Line Tools installed, SwiftPM's explicit-module build sometimes
-// leaves the swift-testing macro plugin out of the test compile. Load it explicitly.
+// leaves the swift-testing macro plugin out of the test compile. Load it explicitly, but
+// only when they're the active toolchain: Xcode's compiler can't load their plugin.
 let cltTestingMacros = "/Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing/libTestingMacros.dylib"
-let testSwiftSettings: [SwiftSetting] = FileManager.default.fileExists(atPath: cltTestingMacros)
+let developerDir = ProcessInfo.processInfo.environment["DEVELOPER_DIR"]
+    ?? (try? FileManager.default.destinationOfSymbolicLink(atPath: "/var/db/xcode_select_link")) ?? ""
+let testSwiftSettings: [SwiftSetting] = developerDir.hasPrefix("/Library/Developer/CommandLineTools")
+    && FileManager.default.fileExists(atPath: cltTestingMacros)
     ? [.unsafeFlags(["-load-plugin-library", cltTestingMacros])]
     : []
 

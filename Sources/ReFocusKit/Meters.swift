@@ -33,8 +33,9 @@ public struct Meters: Equatable, Sendable {
     }
 
     static func decode(_ bytes: [UInt8]) -> [Double] {
-        stride(from: 0, to: bytes.count - 1, by: 2).map {
-            Double(UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8) / Double(UInt16.max)
+        stride(from: 0, to: bytes.count - 1, by: 2).map { i -> Double in
+            let raw = UInt16(bytes[i]) | UInt16(bytes[i + 1]) << 8
+            return Double(raw) / Double(UInt16.max)
         }
     }
 }

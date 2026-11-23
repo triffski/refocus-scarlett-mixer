@@ -1,0 +1,36 @@
+name: Bug report
+description: Something in ReFocus isn't working
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, what you got instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Interface
+      options:
+        - Scarlett 6i6 (1st Gen)
+        - Scarlett 8i6 (1st Gen)
+        - Scarlett 18i6 (1st Gen)
+        - Scarlett 18i8 (1st Gen)
+        - Scarlett 18i20 (1st Gen)
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac / macOS
+      placeholder: e.g. MacBook Air M2, macOS 26.1
+    validations:
+      required: true
+  - type: input
+    id: refocus
+    attributes:
+      label: ReFocus version
+      description: ReFocus ▸ About ReFocus
+      placeholder: e.g. 0.1.0 (1), or commit
