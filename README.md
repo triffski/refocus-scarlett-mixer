@@ -22,27 +22,29 @@ Later Scarletts (2nd Gen onwards) use a different protocol and won't work.
 - Live meters with peak hold and clip lights
 - Routing of every output and every channel recorded by the computer, with DAW Tracking and
   Direct Monitoring presets
-- Monitor section: level, dim, mute, left/right mute and mono on the outputs you choose
+- Monitor section: level, dim, mute, left/right mute and mono on the outputs you choose, with presets
 - Input switches (INST, PAD, HI GAIN) on the mixer strips
 - Sample rate and clock source
 - Presets saved as files, and the setup saved to the interface itself
 - Zoom from 75% to 150%
+- A menu bar panel with monitor controls, output levels and meters, which can replace
+  the Dock icon
+- Opens at login if you like, and tells you when a new version is out
+- Firmware version and serial number of the connected interface
+- Asks before replacing the setup on an interface it hasn't set up before
 
 ## Install
 
 Requires a Mac with Apple Silicon and macOS 14 or later.
 
-1. Download `ReFocus-<version>.zip` from [Releases](../../releases) and unzip it.
-2. Move `ReFocus.app` to Applications.
-3. Open it. The app isn't notarised by Apple, so macOS blocks the first launch:
-   click **Done**, then open **System Settings ▸ Privacy & Security**, scroll to the
-   message about ReFocus and click **Open Anyway**. macOS asks once more, then remembers.
+With [Homebrew](https://brew.sh):
 
-   Or, in Terminal:
+```sh
+brew install --cask triffski/tap/refocus
+```
 
-   ```sh
-   xattr -dr com.apple.quarantine /Applications/ReFocus.app
-   ```
+Or download `ReFocus-<version>.zip` from [Releases](../../releases), unzip it and move
+`ReFocus.app` to Applications.
 
 Quit Focusrite's own software before using ReFocus. ReFocus doesn't need it, and the two
 would overwrite each other's settings.

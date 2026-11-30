@@ -60,6 +60,10 @@ public final class USBTransport: Transport {
 
     /// The model found on USB.
     public let model: DeviceModel
+    /// Firmware version from the USB device release number (`bcdDevice`), e.g. "11.00".
+    public let firmware: String?
+    /// The interface's USB serial number.
+    public let serial: String?
     private let device: UnsafeMutablePointer<UnsafeMutablePointer<IOUSBDeviceInterface>?>
 
     /// Connects to the first supported Scarlett on USB.
@@ -80,6 +84,13 @@ public final class USBTransport: Transport {
         guard let (service, model) = found else { throw ScarlettError.deviceNotFound }
         defer { IOObjectRelease(service) }
         self.model = model
+        // Registry properties: reading them sends nothing to the device.
+        func property(_ key: String) -> Any? {
+            IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?
+                .takeRetainedValue()
+        }
+        firmware = (property("bcdDevice") as? Int).map(Self.version(bcd:))
+        serial = property(kUSBSerialNumberString) as? String
 
         var plugin: UnsafeMutablePointer<UnsafeMutablePointer<IOCFPlugInInterface>?>?
         var score: Int32 = 0
@@ -98,6 +109,12 @@ public final class USBTransport: Transport {
         }
         guard qr == S_OK, let dev else { throw ScarlettError.pluginFailed(Int32(qr)) }
         device = dev
+    }
+
+    /// BCD release number to "major.minor": 0x1100 is "11.00".
+    static func version(bcd: Int) -> String {
+        func decimal(_ byte: Int) -> Int { (byte >> 4) * 10 + (byte & 0xf) }
+        return String(format: "%d.%02d", decimal(bcd >> 8 & 0xff), decimal(bcd & 0xff))
     }
 
     deinit {

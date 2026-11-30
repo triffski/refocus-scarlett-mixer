@@ -453,3 +453,10 @@ import Testing
         #expect(!m.mono && m.level == -10)
     }
 }
+
+@Suite struct DeviceInfoTests {
+    @Test func firmwareFromReleaseNumber() {
+        #expect(USBTransport.version(bcd: 0x1100) == "11.00")  // the tested 6i6
+        #expect(USBTransport.version(bcd: 0x0260) == "2.60")
+    }
+}

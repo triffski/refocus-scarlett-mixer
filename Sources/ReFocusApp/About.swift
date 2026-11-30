@@ -15,7 +15,13 @@ struct AboutCommand: Commands {
 
 /// The About card: logo, version, where the project lives, and that it isn't Focusrite's.
 struct AboutView: View {
-    static let repository = "github.com/triffski/refocus-scarlett-mixer"
+    static let repositoryPath = "triffski/refocus-scarlett-mixer"
+    static let repository = "github.com/\(repositoryPath)"
+
+    /// "0.1.0", from the app bundle; nil when run without one.
+    static var shortVersion: String? {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+    }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -24,6 +30,9 @@ struct AboutView: View {
                 .padding(.top, 8)
             Text("Version \(Self.version)")
                 .foregroundStyle(.secondary)
+            if let update = UpdateChecker.shared.available {
+                Link("Version \(update.version) is available", destination: update.url)
+            }
             Text("A mixer for Focusrite Scarlett 1st Gen interfaces on current macOS.")
                 .multilineTextAlignment(.center)
             Text(Self.repository)

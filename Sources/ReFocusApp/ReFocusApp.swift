@@ -6,21 +6,26 @@ import UniformTypeIdentifiers
 @main
 struct ReFocus: App {
     @State private var model = MixerModel()
+    @AppStorage(AppSettings.showMenuBarKey) private var showMenuBar = false
 
     init() {
-        // Lets the bare executable (swift run) behave like a normal app.
-        NSApplication.shared.setActivationPolicy(.regular)
+        // A regular app with a Dock icon unless Settings hides it; this also lets the bare
+        // executable (swift run) behave like a normal app.
+        _ = NSApplication.shared
+        AppSettings.applyDockIcon(activate: false)
         Self.carryOverPreferences()
     }
 
-    /// The app was "Scarlett Mixer" (bundle ID local.scarlett-6i6-control.mixer) before the
-    /// rename; bring its preferences across once.
+    /// Bring preferences across once from the app's earlier bundle IDs: local.refocus.app,
+    /// and local.scarlett-6i6-control.mixer from when it was "Scarlett Mixer".
     private static func carryOverPreferences() {
         let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: "preferencesCarriedOver"),
-              let old = UserDefaults(suiteName: "local.scarlett-6i6-control.mixer") else { return }
-        for key in ["zoom", "lastModel", "showOffChannels"] where defaults.object(forKey: key) == nil {
-            if let value = old.object(forKey: key) { defaults.set(value, forKey: key) }
+        guard !defaults.bool(forKey: "preferencesCarriedOver") else { return }
+        for domain in ["local.refocus.app", "local.scarlett-6i6-control.mixer"] {
+            for (key, value) in defaults.persistentDomain(forName: domain) ?? [:]
+            where defaults.object(forKey: key) == nil {
+                defaults.set(value, forKey: key)
+            }
         }
         defaults.set(true, forKey: "preferencesCarriedOver")
     }
@@ -44,6 +49,18 @@ struct ReFocus: App {
             ReFocusCommands()
             ZoomCommands()
         }
+
+        Settings {
+            SettingsView()
+                .preferredColorScheme(.dark)
+        }
+
+        MenuBarExtra("ReFocus", systemImage: "slider.vertical.3", isInserted: $showMenuBar) {
+            MenuBarPanel()
+                .environment(model)
+                .preferredColorScheme(.dark)
+        }
+        .menuBarExtraStyle(.window)
     }
 }
 
@@ -172,9 +189,10 @@ struct ContentView: View {
                 .hidden()
         }
         .onAppear {
-            Snapshot.run { page = $0 }
+            Snapshot.run(model: model) { page = $0 }
             minimumZoom = zoom
         }
+        .task { await UpdateChecker.shared.check() }
         .onChange(of: savedZoom) { old, new in
             if new < old { minimumZoom = new }
             Zoom.resizeWindow(by: new / old) { minimumZoom = new }
@@ -187,6 +205,14 @@ struct ContentView: View {
         }
         .confirmationDialog("Reset to the default setup?", isPresented: $confirmReset) {
             Button("Reset", role: .destructive) { model.resetToDefault() }
+        }
+        // 1st Gen Scarletts can't report their setup, so the first connection replaces it.
+        .alert("Replace the setup on the \(model.awaitingConfirmation?.name ?? "")?",
+               isPresented: Binding(get: { model.awaitingConfirmation != nil }, set: { _ in })) {
+            Button("Replace") { model.confirmFirstConnect() }
+            Button("Quit ReFocus", role: .cancel) { NSApp.terminate(nil) }
+        } message: {
+            Text("ReFocus can't read the interface's current routing and mixer, so it sends its own setup. Anything set up with other software is replaced.")
         }
         .fileExporter(isPresented: $exporting, document: PresetDocument(state: model.state),
                       contentType: .json, defaultFilename: "\(model.device.id.rawValue) preset") { _ in }
@@ -222,6 +248,18 @@ struct ContentView: View {
                 ModeTile(page: p, selected: page == p) { page = p }
             }
             Spacer()
+            if let update = UpdateChecker.shared.available {
+                Link(destination: update.url) {
+                    VStack(spacing: 4 * zoom) {
+                        Image(systemName: "arrow.down.circle").zoomedFont(.title3)
+                        Text("Update").zoomedFont(.callout)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+                .help("ReFocus \(update.version)")
+            }
             Menu {
                 Button("Open Preset…") { importing = true }
                 Button("Save Preset…") { exporting = true }
@@ -430,8 +468,8 @@ private struct DeviceBadge: View {
     }
 }
 
-/// A text menu in the header bar, with our own label so it follows the zoomed font.
-private struct HeaderMenu<Items: View>: View {
+/// A text menu in a header, with our own label so it follows the zoomed font.
+struct HeaderMenu<Items: View>: View {
     @Environment(\.zoom) private var zoom
     let title: String
     @ViewBuilder var items: Items

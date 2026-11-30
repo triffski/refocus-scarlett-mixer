@@ -43,7 +43,7 @@ struct DeviceView: View {
         ("Mixer", "⌘1"), ("Routing", "⌘2"), ("Device", "⌘3"),
         ("Open Preset", "⌘O"), ("Save Preset", "⌘S"),
         ("Save to Hardware", "⇧⌘S"), ("Reset to Default Setup", "⌘D"),
-        ("Zoom In", "⌘+"), ("Zoom Out", "⌘−"), ("Actual Size", "⌘0"),
+        ("Zoom In", "⌘+"), ("Zoom Out", "⌘−"), ("Actual Size", "⌘0"), ("Settings", "⌘,"),
         ("0 dB Reset", "Double-click fader/knob"), ("Centre Reset", "Double-click pan"),
         ("Mute/Solo Exclusive", "⌘-click M/S"), ("Clear Clipping", "Click LED"),
     ]
@@ -62,6 +62,13 @@ struct DeviceView: View {
                             .background(.orange.opacity(0.25), in: Capsule())
                     }
                 }
+            }
+            if let firmware = model.info?.firmware {
+                LabeledContent("Firmware", value: firmware)
+            }
+            if let serial = model.info?.serial {
+                LabeledContent("Serial", value: serial)
+                    .textSelection(.enabled)
             }
             if let status = model.status {
                 LabeledContent("Sync") {

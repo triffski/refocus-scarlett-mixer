@@ -18,7 +18,7 @@ enum Snapshot {
     /// snapshotting, so stepping through the pages doesn't change what the app opens on.
     nonisolated static var preferences: UserDefaults? {
         ProcessInfo.processInfo.environment["REFOCUS_SNAPSHOT"] == nil
-            ? .standard : UserDefaults(suiteName: "local.refocus.app.snapshot")
+            ? .standard : UserDefaults(suiteName: "co.triff.refocus.snapshot")
     }
 
     /// Prints the smallest height each top-level view accepts at a given width.
@@ -35,7 +35,7 @@ enum Snapshot {
         minHeight("ContentView", ContentView(), width: 1180)
     }
 
-    static func run(select: @escaping (Page) -> Void) {
+    static func run(model: MixerModel, select: @escaping (Page) -> Void) {
         guard let directory else { return }
         let sizes = (ProcessInfo.processInfo.environment["REFOCUS_SNAPSHOT_SIZES"] ?? "820x560,1180x760")
             .split(separator: ",")
@@ -63,8 +63,24 @@ enum Snapshot {
                         path: "\(page.rawValue)-\(Int(size.width))x\(Int(size.height)).png"))
                 }
             }
+            // The windows that aren't the main one, at their own size.
+            render(MenuBarPanel().environment(model), to: directory.appending(path: "menubar.png"))
+            render(SettingsView(), to: directory.appending(path: "settings.png"))
+            try? await Task.sleep(for: .milliseconds(400))
             exit(0)
         }
+    }
+
+    private static func render<V: View>(_ view: V, to url: URL) {
+        let host = NSHostingView(rootView: view.preferredColorScheme(.dark).background(Color(white: 0.17)))
+        host.frame.size = host.fittingSize
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = host
+        window.orderFrontRegardless()
+        window.displayIfNeeded()
+        capture(window, to: url)
+        window.orderOut(nil)
     }
 
     private static func capture(_ window: NSWindow, to url: URL) {

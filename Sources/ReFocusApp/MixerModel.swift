@@ -17,6 +17,11 @@ final class MixerModel {
     /// Mixer slot being pre-fade listened to on the headphone outputs. Never saved.
     private(set) var listenSlot: Int?
     private(set) var sampleRates: [Double] = []
+    /// Firmware and serial number of the connected interface.
+    private(set) var info: DeviceInfo?
+    /// A model connected for the first time: nothing is written to it until the user agrees
+    /// to replace its setup (see `confirmFirstConnect`).
+    private(set) var awaitingConfirmation: DeviceModel?
 
     var device: DeviceModel { state.device }
 
@@ -197,8 +202,28 @@ final class MixerModel {
         return s
     }
 
+    /// The user agreed to replace the setup on a newly connected model.
+    func confirmFirstConnect() {
+        guard let model = awaitingConfirmation else { return }
+        var confirmed = UserDefaults.standard.stringArray(forKey: Self.confirmedKey) ?? []
+        confirmed.append(model.id.rawValue)
+        UserDefaults.standard.set(confirmed, forKey: Self.confirmedKey)
+        awaitingConfirmation = nil
+        schedulePush()
+    }
+
+    private static let confirmedKey = "confirmedModels"
+
+    /// Whether ReFocus has set up this model before: it was confirmed, or a setup is saved
+    /// for it (from before the confirmation existed).
+    private static func hasSetUp(_ model: DeviceModel) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: confirmedKey) ?? []).contains(model.id.rawValue)
+            || FileManager.default.fileExists(atPath: stateURL(model).path)
+            || FileManager.default.fileExists(atPath: stateURL(model, folder: oldFolder).path)
+    }
+
     private func push() async {
-        guard connected else { return }
+        guard connected, awaitingConfirmation == nil else { return }
         do {
             _ = try await controller.apply(effectiveState)
             lastError = nil
@@ -211,20 +236,30 @@ final class MixerModel {
         lastError = String(describing: error)
         connected = false
         status = nil
+        info = nil
     }
 
     private func monitor() async {
         while !Task.isCancelled {
-            let (model, isNew) = await controller.connectIfNeeded()
+            let (model, isNew, newInfo) = await controller.connectIfNeeded()
             connected = model != nil
+            if model == nil {
+                info = nil
+                awaitingConfirmation = nil
+            }
             if let model, isNew {
+                info = newInfo
                 if model.id != state.model {
                     Self.save(state)
                     state = Self.loadSaved(model) ?? .defaultState(for: model)
                 }
                 UserDefaults.standard.set(model.id.rawValue, forKey: "lastModel")
                 sampleRates = SampleRate.device().map(SampleRate.available) ?? []
-                await push()
+                if Self.hasSetUp(model) {
+                    await push()
+                } else {
+                    awaitingConfirmation = model
+                }
             }
             if connected {
                 do {

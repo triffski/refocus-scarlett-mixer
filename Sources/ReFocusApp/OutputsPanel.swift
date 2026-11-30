@@ -13,7 +13,22 @@ struct OutputsPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16 * zoom) {
-            Text("Monitor").zoomedFont(.title3, weight: .semibold)
+            HStack(alignment: .firstTextBaseline) {
+                Text("Monitor").zoomedFont(.title3, weight: .semibold)
+                Spacer(minLength: 0)
+                // MixControl's monitor presets: which outputs follow the monitor controls.
+                HeaderMenu(title: "Presets") {
+                    Picker("Monitor outputs", selection: model.binding(\.monitor.outputs)) {
+                        ForEach(Self.presets(for: model.device), id: \.outputs) { preset in
+                            Text(preset.title).tag(preset.outputs)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
+                .zoomedFont(.callout)
+                .foregroundStyle(.secondary)
+            }
 
             // Plain rows, not a lazy grid, so the buttons slide with the panel.
             let outputs = model.device.analogOutputs
@@ -75,6 +90,20 @@ struct OutputsPanel: View {
             DeviceStatusBox()
         }
         .padding(16 * zoom)
+    }
+
+    /// The first one, two, ... analogue pairs, then none.
+    static func presets(for device: DeviceModel) -> [(title: String, outputs: [Int])] {
+        let pairs = device.outputPairs.filter(\.isAnalog)
+        var list = pairs.indices.map { k -> (title: String, outputs: [Int]) in
+            let outputs = pairs[...k].flatMap { [$0.left, $0.right] }.sorted()
+            let title = k == 0 ? pairs[0].title
+                : k == pairs.count - 1 ? "All Analogue Outputs"
+                : "Outputs 1–\(outputs.count)"
+            return (title, outputs)
+        }
+        list.append(("None", []))
+        return list
     }
 
     private func follows(_ output: Int) -> Binding<Bool> {
@@ -154,7 +183,7 @@ struct LevelDial: View {
 }
 
 /// The device's state at a glance, as MixControl's status panel had it: which interface,
-/// its sample rate, the clock source and whether the clock is locked.
+/// its firmware and serial number, sample rate, clock source and whether the clock is locked.
 private struct DeviceStatusBox: View {
     @Environment(MixerModel.self) private var model
     @Environment(\.zoom) private var zoom
@@ -163,6 +192,8 @@ private struct DeviceStatusBox: View {
         let status = model.connected ? model.status : nil
         Grid(alignment: .leading, horizontalSpacing: 10 * zoom, verticalSpacing: 5 * zoom) {
             row("Device", model.connected ? "\(model.device.id.rawValue) 1st Gen" : "None")
+            row("Firmware", model.info?.firmware ?? "—")
+            row("Serial", model.info?.serial ?? "—")
             row("Sample rate", status.map { Self.rate($0.sampleRate) } ?? "—")
             row("Clock", model.connected ? Self.clock(model.state.clock) : "—")
             GridRow {

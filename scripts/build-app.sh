@@ -34,7 +34,7 @@ cat > "$APP/Contents/Info.plist" <<'EOF'
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>local.refocus.app</string>
+	<string>co.triff.refocus</string>
 	<key>CFBundleExecutable</key>
 	<string>ReFocus</string>
 	<key>CFBundlePackageType</key>

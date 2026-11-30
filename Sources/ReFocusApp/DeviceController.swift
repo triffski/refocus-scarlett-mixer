@@ -5,6 +5,12 @@ struct DeviceStatus: Sendable {
     var sampleRate: Int
 }
 
+/// What the connected interface says about itself on USB.
+struct DeviceInfo: Sendable, Equatable {
+    var firmware: String?
+    var serial: String?
+}
+
 /// Owns the USB connection. All device I/O runs here, off the main thread.
 ///
 /// When the device goes away (a request fails), the connection is dropped; the next
@@ -14,13 +20,13 @@ actor DeviceController {
     private var model: DeviceModel?
 
     /// The connected model, and whether this call made a new connection (which has no
-    /// applied state yet).
-    func connectIfNeeded() -> (model: DeviceModel?, isNew: Bool) {
-        if let model, scarlett != nil { return (model, false) }
-        guard let transport = try? USBTransport() else { return (nil, false) }
+    /// applied state yet; `info` is set only then).
+    func connectIfNeeded() -> (model: DeviceModel?, isNew: Bool, info: DeviceInfo?) {
+        if let model, scarlett != nil { return (model, false, nil) }
+        guard let transport = try? USBTransport() else { return (nil, false, nil) }
         scarlett = Scarlett(transport: transport)
         model = transport.model
-        return (transport.model, true)
+        return (transport.model, true, DeviceInfo(firmware: transport.firmware, serial: transport.serial))
     }
 
     /// Writes what differs from the last applied state, or everything after a reconnect.
