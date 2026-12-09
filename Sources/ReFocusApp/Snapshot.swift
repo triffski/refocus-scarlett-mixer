@@ -66,6 +66,11 @@ enum Snapshot {
             // The windows that aren't the main one, at their own size.
             render(MenuBarPanel().environment(model), to: directory.appending(path: "menubar.png"))
             render(SettingsView(), to: directory.appending(path: "settings.png"))
+            render(Image(nsImage: LogoView.menuBarIcon()).padding(6), to: directory.appending(path: "menubar-icon.png"))
+            // A full-scale meter, to check its colour zones.
+            render(HStack(spacing: 2) { LevelMeter(level: 1, tick: 0, clipped: false) }
+                    .frame(width: 10, height: 400).padding(12),
+                   to: directory.appending(path: "meter-zones.png"))
             try? await Task.sleep(for: .milliseconds(400))
             exit(0)
         }

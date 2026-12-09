@@ -1,6 +1,6 @@
 # Scarlett 6i6 Gen 1 — protocol notes
 
-Device: USB `1235:8012`, bcdDevice `0x1100`. Tested on macOS (Darwin 27), Apple Silicon,
+Device: USB `1235:8012`, bcdDevice 1100 (`0x044c`), Focusrite's firmware 1100. Tested on macOS (Darwin 27), Apple Silicon,
 with no Focusrite driver installed.
 
 Reference: Linux `sound/usb/mixer_scarlett.c` (copy in `reference/`). Its 6i6 table is
@@ -28,6 +28,13 @@ marked "untested"; findings below override it where they differ.
 
 - Headphone jack 1 carries line outputs 1/2 (`0x33` channels 0/1), the pair Linux
   calls "Monitor".
+- Headphone jack 2 carries line outputs 3/4 (`0x33` channels 2/3). Tested by ear: Mix A
+  routed only to outputs 3/4 played in HP2, and muting outputs 3/4 (`0x0a`/`0x01`
+  channels 3/4) silenced it. So each jack follows its pair's source, level and mute,
+  plus its own analog knob; there are no separate headphone destinations.
+- With outputs 3/4 set to Off (`0x33` value `-1`) and Mix A on outputs 1/2, HP2 played
+  Mix A very faintly: analog leakage from outputs 1/2, not routing. Off otherwise
+  silenced the outputs.
 
 | Output 1 mute | 0x0a | 0x01 | 1 | 1 = muted (left went silent), 0 = unmuted. Only the low byte is the flag: reads return `xx 0d`, the `0d` is constant. |
 
@@ -76,9 +83,8 @@ while clipping). MixControl shifts right by 4.
 ## Writes accepted but no audible effect
 
 - Volume on `0x0a`/`0x02` channels 3, 4 (Linux "Headphone"): stored and read back,
-  but HP1 level did not change. Probably outputs 3/4, so not HP1. May also be
-  overridden by front-panel knobs; untested.
-- `0x33` channel 2 set to `-1` ("Off"): no effect on HP1 (that is output 3).
+  but HP1 level did not change. They are outputs 3/4, which feed HP2, not HP1.
+- `0x33` channel 2 set to `-1` ("Off"): no effect on HP1 (that is output 3, on HP2).
 
 ## Reads that do not reflect live state
 
@@ -138,3 +144,23 @@ only as unsupported devices; they hold no Gen 1 protocol.
   setGainFromHW/setMuteFromHW/setDimFromHW). The app polls it at ~5 Hz only on an 18i20
   with Front panel on, and mirrors it read-only in the Monitor panel.
 - Everything on models other than the 6i6.
+
+## Headphones on other 1st Gen models (speculation, untested)
+
+The 6i6 has no headphone destinations of its own: each jack plays an analog output pair
+(see "Confirmed by ear"). The routing tables from Linux and MixControl list only analog,
+S/PDIF and ADAT outputs for every 1st Gen model, so the same is probably true of all of
+them: a headphone jack follows one analog pair's source, level and mute, plus its own
+analog knob. Which pair each jack follows is not known for any model but the 6i6, and
+ReFocus's pair names for those models come from Linux, not from tests:
+
+- 8i6: pairs named "Main Outputs" and "Headphones". With two rear line outputs and one
+  headphone jack, outputs 3/4 may feed only the headphones, unlike the 6i6.
+- 18i6: same names as the 8i6; how its headphone jack(s) map to outputs 1–4 is unknown.
+- 18i8: "Main Outputs", "Headphones 1", "Headphones 2". Linux gives each headphone jack
+  its own pair, so they may not share the main outputs as Headphones 1 does on the 6i6.
+- 18i20: named as line pairs only ("Line 3–4" to "Line 9–10"). Its two headphone jacks
+  probably mirror two of those pairs; which two is unknown, so no pair mentions them.
+
+To check a model: route a mix to one pair only, listen on each headphone jack, then mute
+that pair. Name the pairs after what they feed, as on the 6i6.

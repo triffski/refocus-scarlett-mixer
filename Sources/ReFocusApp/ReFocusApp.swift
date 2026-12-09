@@ -55,10 +55,12 @@ struct ReFocus: App {
                 .preferredColorScheme(.dark)
         }
 
-        MenuBarExtra("ReFocus", systemImage: "slider.vertical.3", isInserted: $showMenuBar) {
+        MenuBarExtra(isInserted: $showMenuBar) {
             MenuBarPanel()
                 .environment(model)
                 .preferredColorScheme(.dark)
+        } label: {
+            Image(nsImage: LogoView.menuBarIcon())
         }
         .menuBarExtraStyle(.window)
     }
@@ -342,14 +344,18 @@ private struct HeaderBar: View {
                 if page == .mixer, model.state.mixer.inputs.contains(.off) {
                     Toggle(isOn: $showOffChannels) {
                         Image(systemName: "rectangle.split.3x1")
+                            .frame(width: 28 * zoom)
                     }
-                    .toggleStyle(.button)
+                    // Lit in the monitor buttons' green, as they are.
+                    .toggleStyle(GlowToggleStyle(tint: LevelDial.color(at: 1), glow: 1.3, large: true))
                     .help("Show unused channels")
                 }
                 Toggle(isOn: $showOutputs) {
                     Image(systemName: "sidebar.trailing")
+                        .frame(width: 28 * zoom)
                 }
-                .toggleStyle(.button)
+                // Lit in the monitor buttons' green, as they are.
+                .toggleStyle(GlowToggleStyle(tint: LevelDial.color(at: 1), glow: 1.3, large: true))
                 .help("Monitor")
             }
         }
@@ -445,9 +451,11 @@ private struct DeviceBadge: View {
                 Text(model.device.id.rawValue).zoomedFont(.title3, weight: .bold)
                 Text("1st Gen").zoomedFont(.caption).foregroundStyle(.secondary)
             }
+            // Blank without an interface; kept in the layout so the box doesn't change size.
+            .opacity(model.connected ? 1 : 0)
             HStack(spacing: 4 * zoom) {
                 if model.connected, let status = model.status {
-                    Text(rate(status.sampleRate)).zoomedFont(.caption).foregroundStyle(.secondary)
+                    Text(formatRate(status.sampleRate)).zoomedFont(.caption).foregroundStyle(.secondary)
                     Circle().fill(status.locked ? Color.green : Color.orange).frame(width: 6 * zoom, height: 6 * zoom)
                 } else {
                     Text(model.connected ? "Connected" : "Not connected")
@@ -461,10 +469,6 @@ private struct DeviceBadge: View {
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8 * zoom, style: .continuous))
         .padding(.bottom, 6 * zoom)
         .accessibilityElement(children: .combine)
-    }
-
-    private func rate(_ hz: Int) -> String {
-        hz % 1000 == 0 ? "\(hz / 1000) kHz" : String(format: "%.1f kHz", Double(hz) / 1000)
     }
 }
 
@@ -530,4 +534,9 @@ enum Sidebar {
         let tiles = ["Mixer", "Routing", "Device", "Presets"].map { w($0, .callout) }.max() ?? 0
         return (max(badge + 2 * padding, tiles) + 2 * padding).rounded(.up)
     }()
+}
+
+/// A sample rate as the device badges show it: "48 kHz", "44.1 kHz".
+func formatRate(_ hz: Int) -> String {
+    hz % 1000 == 0 ? "\(hz / 1000) kHz" : String(format: "%.1f kHz", Double(hz) / 1000)
 }

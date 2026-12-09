@@ -79,12 +79,12 @@ final class MixerModel {
         return state.outputs[pair.left].source == .mix(l) && state.outputs[pair.right].source == .mix(r)
     }
 
-    /// Sends a stereo mix to an output pair, or puts the pair back on its own playback channels.
+    /// Sends a stereo mix to an output pair, or sets the pair to Off (silent), as choosing Off
+    /// for an output in MixControl did.
     func route(mix: Int, to pair: DeviceModel.OutputPair, _ on: Bool) {
         let (l, r) = ScarlettState.buses(ofStereoMix: mix)
-        let d = device
-        state.outputs[pair.left].source = on ? .mix(l) : (pair.left < d.pcmCount ? .pcm(pair.left + 1) : .off)
-        state.outputs[pair.right].source = on ? .mix(r) : (pair.right < d.pcmCount ? .pcm(pair.right + 1) : .off)
+        state.outputs[pair.left].source = on ? .mix(l) : .off
+        state.outputs[pair.right].source = on ? .mix(r) : .off
         changed()
     }
 
@@ -143,7 +143,8 @@ final class MixerModel {
         schedulePush()
     }
 
-    /// The output pair PFL takes over: MixControl's "Headphones" (the second pair).
+    /// The output pair PFL takes over: MixControl's "Headphones" (the second pair; on the 6i6,
+    /// line outputs 3–4 and Headphones 2).
     var listenPair: DeviceModel.OutputPair? { device.outputPairs.count > 1 ? device.outputPairs[1] : nil }
 
     func saveToHardware() async {
@@ -272,6 +273,14 @@ final class MixerModel {
         }
     }
 
+    func setMonitorPairLinked(_ k: Int, _ linked: Bool) {
+        state.setMonitorPairLinked(k, linked)
+        changed()
+    }
+
+    /// Whether any outputs follow the monitor controls; without them the controls act on nothing.
+    var monitorHasOutputs: Bool { !state.monitor.outputs.isEmpty }
+
     /// Whether the hardware knob drives the monitor (18i20 with Front panel on).
     var knobDrivesMonitor: Bool { device.hasDigitalKnob && state.monitor.knobControl == true }
 
@@ -333,6 +342,9 @@ final class MixerModel {
     }
 
     private static func save(_ state: ScarlettState) {
+        // Snapshot runs show the saved setup but never change it: their window is a real one,
+        // and a click in it would otherwise be saved.
+        guard Snapshot.directory == nil else { return }
         let url = stateURL(state.device)
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
                                                  withIntermediateDirectories: true)

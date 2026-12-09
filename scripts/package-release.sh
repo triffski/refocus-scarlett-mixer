@@ -5,9 +5,9 @@
 #
 # With a "Developer ID Application" certificate in the keychain, the app is signed with
 # the hardened runtime, notarised and stapled. Notarisation uses the notarytool keychain
-# profile named by NOTARY_PROFILE (default "refocus"), created once with:
+# profile named by NOTARY_PROFILE (default "notary"), created once with:
 #
-#     xcrun notarytool store-credentials refocus --apple-id <id> --team-id <team>
+#     xcrun notarytool store-credentials notary --apple-id <id> --team-id <team>
 #
 # Without the certificate the zip is ad-hoc signed, for testing only.
 set -eu
@@ -25,7 +25,7 @@ if [ -n "$identity" ]; then
 	codesign --force --options runtime --timestamp --sign "$identity" "$app"
 	# ditto keeps the bundle's signature and extended attributes intact, unlike zip.
 	ditto -c -k --keepParent "$app" "$zip"
-	xcrun notarytool submit "$zip" --keychain-profile "${NOTARY_PROFILE:-refocus}" --wait
+	xcrun notarytool submit "$zip" --keychain-profile "${NOTARY_PROFILE:-notary}" --wait
 	xcrun stapler staple "$app"
 	rm -f "$zip"
 	ditto -c -k --keepParent "$app" "$zip"

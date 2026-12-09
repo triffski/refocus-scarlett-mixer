@@ -43,6 +43,10 @@ func mixColor(_ k: Int) -> Color {
 
 private let offDB = ScarlettState.gainRange.lowerBound
 
+/// Level controls move in quarter-dB steps: the 6i6 applies each new gain at once, so
+/// smaller steps make quieter clicks while a control moves.
+func snapDB(_ dB: Double) -> Double { (dB * 4).rounded() / 4 }
+
 func formatDB(_ dB: Double, floor: Double = -60) -> String {
     if dB <= offDB || dB < floor { return "−∞" }
     if abs(dB) < 0.05 { return "0.0" }
@@ -70,7 +74,21 @@ struct GainSlider: View {
     private var sliderValue: Binding<Double> {
         Binding(
             get: { dB < floor ? floor - 1 : dB },
-            set: { dB = $0 < floor ? offDB : $0.rounded() })
+            set: { dB = $0 < floor ? offDB : snapDB($0) })
+    }
+}
+
+/// The strips' dB scale, shared by the fader, its marks and the meters beside it: linear in
+/// dB from −60 to +6, with the bottom 4% for "off" (below −60).
+enum LevelScale {
+    static let range: ClosedRange<Double> = -60...6
+    static let offZone = 0.04
+
+    /// Height on the scale, 0 (bottom) to 1 (top).
+    static func position(_ dB: Double) -> Double {
+        guard dB.isFinite, dB >= range.lowerBound else { return 0 }
+        let t = (min(dB, range.upperBound) - range.lowerBound) / (range.upperBound - range.lowerBound)
+        return offZone + (1 - offZone) * t
     }
 }
 
@@ -78,10 +96,10 @@ struct GainSlider: View {
 /// thumb was; double-click resets to 0 dB.
 struct VerticalFader: View {
     @Binding var dB: Double
-    var range: ClosedRange<Double> = -60...6
     var tint: Color = .accentColor
 
-    private static let offZone = 0.04
+    private var range: ClosedRange<Double> { LevelScale.range }
+    private static let offZone = LevelScale.offZone
     private static let marks: [Double] = [6, 0, -6, -12, -18, -24, -30, -36, -48, -60]
     /// At 100%; scale by the zoom.
     static let thumbHeight = 30.0
@@ -154,11 +172,7 @@ struct VerticalFader: View {
         return shown
     }
 
-    private func fraction(for value: Double) -> Double {
-        if value < range.lowerBound { return 0 }
-        let t = (value - range.lowerBound) / (range.upperBound - range.lowerBound)
-        return Self.offZone + (1 - Self.offZone) * t
-    }
+    private func fraction(for value: Double) -> Double { LevelScale.position(value) }
 
     private func setFraction(_ f: Double) {
         let f = min(max(f, 0), 1)
@@ -166,7 +180,7 @@ struct VerticalFader: View {
             dB = offDB
         } else {
             let t = (f - Self.offZone) / (1 - Self.offZone)
-            dB = (range.lowerBound + t * (range.upperBound - range.lowerBound)).rounded()
+            dB = snapDB(range.lowerBound + t * (range.upperBound - range.lowerBound))
         }
     }
 }
@@ -352,6 +366,8 @@ struct StripToggle: View {
     var offTint: Color?
     var glow = 1.0
     var large = false
+    /// Full colour and glow, like the link button, instead of the toned-down lit look.
+    var bright = false
     /// What a ⌘-click does instead of toggling, if anything.
     var commandClick: (() -> Void)? = nil
     var help: String
@@ -359,13 +375,13 @@ struct StripToggle: View {
     var body: some View {
         Toggle(isOn: $isOn) {
             Text(title)
-                .zoomedFont(size: large ? Font.TextStyle.callout.pointSize : 11, weight: .semibold)
+                .zoomedFont(size: large ? 11.5 : 11, weight: .semibold)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
         }
         .toggleStyle(GlowToggleStyle(tint: tint, offTint: offTint, glow: glow, large: large,
-                                     commandClick: commandClick))
+                                     bright: bright, commandClick: commandClick))
         .help(help)
     }
 }
@@ -375,8 +391,8 @@ extension Color {
     static let amber = Color(red: 1, green: 0.62, blue: 0.1)
     /// Deeper than amber.
     static let solo = Color(red: 1, green: 0.4, blue: 0.05)
-    /// Light blue, for pre-fade listen.
-    static let pfl = Color(red: 0.4, green: 0.78, blue: 1)
+    /// Pre-fade listen and Mono: the Playback channels' blue.
+    static let pfl = Color.blue
 }
 
 /// A button-style toggle that lights up in its colour when on, like a console's LED
@@ -387,8 +403,9 @@ struct GlowToggleStyle: ToggleStyle {
     var offTint: Color?
     /// Scales the glow, for buttons standing on their own.
     var glow = 1.0
-    /// Taller, like a large control (the monitor section's buttons).
+    /// Taller: the menu bar panel's monitor buttons.
     var large = false
+    var bright = false
     var commandClick: (() -> Void)? = nil
     @Environment(\.zoom) private var zoom
     @Environment(\.isEnabled) private var isEnabled
@@ -397,13 +414,16 @@ struct GlowToggleStyle: ToggleStyle {
         let shape = RoundedRectangle(cornerRadius: (large ? 6 : 5) * zoom, style: .continuous)
         let lit = configuration.isOn ? tint : offTint
         let strength = (configuration.isOn ? 1.0 : 0.4) * glow
+            * (bright ? 1 : (lit.map(Self.balance) ?? 1) * Self.glowLevel)
         return configuration.label
             .foregroundStyle(configuration.isOn ? Self.text(on: tint) : (offTint == nil ? .primary : .secondary))
-            .padding(.horizontal, (large ? 6 : 2) * zoom)
-            .frame(minHeight: (large ? 28 : 19) * zoom)
+            .padding(.horizontal, (large ? 4 : 2) * zoom)
+            .frame(minHeight: (large ? 24 : 19) * zoom)
             .background {
                 if let lit {
                     shape.fill(lit.opacity(configuration.isOn ? 1 : 0.32))
+                        // Toned down when lit, more like an old desk's lamps than a screen.
+                        .overlay(shape.fill(.black.opacity(configuration.isOn && !bright ? 1 - Self.fillLevel : 0)))
                         .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.22), .clear],
                                                            startPoint: .top, endPoint: .center)))
                         .shadow(color: lit.opacity(min(1, 0.55 * strength)), radius: 3 * glow.squareRoot() * zoom)
@@ -424,14 +444,43 @@ struct GlowToggleStyle: ToggleStyle {
                 }
             }
             .opacity(isEnabled ? 1 : 0.45)
+            // Fade the colour and glow in and out, like a lamp warming up.
+            .animation(.easeInOut(duration: Self.fade), value: configuration.isOn)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
             .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
     }
 
-    /// Dark text on the bright colours, white on red.
+    /// How long a button takes to light up or go out.
+    static let fade = 0.3
+
+    /// How bright a lit button is, against its full colour.
+    private static let fillLevel = 0.8
+
+    /// Overall glow, for every lit button.
+    private static let glowLevel = 0.65
+
+    /// Evens out the glow between colours: darker-looking ones (red, blue) glow more and
+    /// brighter ones less, relative to the monitor's green at full level.
+    private static func balance(_ color: Color) -> Double {
+        let reference = luminance(LevelDial.color(at: 1))
+        return min(max(pow(reference / max(luminance(color), 0.01), 0.25), 0.9), 1.3)
+    }
+
+    /// Relative luminance: how bright the colour looks.
+    private static func luminance(_ color: Color) -> Double {
+        guard let c = NSColor(color).usingColorSpace(.sRGB) else { return 1 }
+        func linear(_ v: CGFloat) -> Double {
+            let v = Double(v)
+            return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(c.redComponent) + 0.7152 * linear(c.greenComponent)
+            + 0.0722 * linear(c.blueComponent)
+    }
+
+    /// White text on lit buttons, dark only on the brightest colours (the monitor's green).
     private static func text(on tint: Color) -> Color {
-        tint == .red ? .white : .black.opacity(0.85)
+        luminance(tint) > 0.5 ? .black.opacity(0.85) : .white
     }
 }
 

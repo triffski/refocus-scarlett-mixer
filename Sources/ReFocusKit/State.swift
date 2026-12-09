@@ -58,10 +58,14 @@ public struct ScarlettState: Equatable, Sendable {
         public var knobControl: Bool?
         /// Left and right summed on the monitored outputs (see `applyMono`).
         public var mono: Bool
+        /// Per analog output pair: whether its two outputs join and leave the monitor
+        /// together. nil until first changed: then a pair counts as linked unless only one of
+        /// its outputs is on the monitor (see `isMonitorPairLinked`).
+        public var linkedPairs: [Bool]?
 
         public init(outputs: [Int] = [0, 1], level: Double = 0, dim: Bool = false, mute: Bool = false,
                     muteLeft: Bool = false, muteRight: Bool = false, knobControl: Bool? = nil,
-                    mono: Bool = false) {
+                    mono: Bool = false, linkedPairs: [Bool]? = nil) {
             self.outputs = outputs
             self.level = level
             self.dim = dim
@@ -70,9 +74,11 @@ public struct ScarlettState: Equatable, Sendable {
             self.muteRight = muteRight
             self.knobControl = knobControl
             self.mono = mono
+            self.linkedPairs = linkedPairs
         }
 
-        /// Mono came later; files without it load with it off.
+        /// Mono and pair links came later; files without them load with Mono off and links
+        /// worked out from the outputs on the monitor.
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             outputs = try c.decode([Int].self, forKey: .outputs)
@@ -83,6 +89,30 @@ public struct ScarlettState: Equatable, Sendable {
             muteRight = try c.decode(Bool.self, forKey: .muteRight)
             knobControl = try c.decodeIfPresent(Bool.self, forKey: .knobControl)
             mono = try c.decodeIfPresent(Bool.self, forKey: .mono) ?? false
+            linkedPairs = try c.decodeIfPresent([Bool].self, forKey: .linkedPairs)
+        }
+    }
+
+    /// Whether analog output pair `k` (counting analog pairs only) joins and leaves the
+    /// monitor as a pair.
+    public func isMonitorPairLinked(_ k: Int) -> Bool {
+        if let links = monitor.linkedPairs, links.indices.contains(k) { return links[k] }
+        let pairs = device.outputPairs.filter(\.isAnalog)
+        guard pairs.indices.contains(k) else { return true }
+        return monitor.outputs.contains(pairs[k].left) == monitor.outputs.contains(pairs[k].right)
+    }
+
+    /// Links or unlinks analog output pair `k`. Linking a pair with one side on the monitor
+    /// puts both on it.
+    public mutating func setMonitorPairLinked(_ k: Int, _ linked: Bool) {
+        let pairs = device.outputPairs.filter(\.isAnalog)
+        guard pairs.indices.contains(k) else { return }
+        var links = pairs.indices.map(isMonitorPairLinked)
+        links[k] = linked
+        monitor.linkedPairs = links
+        let p = pairs[k]
+        if linked, monitor.outputs.contains(p.left) || monitor.outputs.contains(p.right) {
+            monitor.outputs = Array(Set(monitor.outputs).union([p.left, p.right])).sorted()
         }
     }
 
@@ -251,6 +281,23 @@ public struct ScarlettState: Equatable, Sendable {
     // MARK: Requests
 
     /// Every write needed to put the device into this state, in a fixed order.
+    /// An output's own volume and mute as written to the device: outputs on the monitor
+    /// take its level, dim and mutes.
+    public func outputSetting(_ i: Int) -> (volume: Double, mute: Bool) {
+        let o = outputs[i]
+        guard monitor.outputs.contains(i) else { return (o.volume, o.mute) }
+        return (monitor.level - (monitor.dim ? Self.dimAmount : 0),
+                o.mute || monitor.mute || (i % 2 == 0 ? monitor.muteLeft : monitor.muteRight))
+    }
+
+    /// The gain in dB between an output's source and what leaves the output, including the
+    /// master volume and mutes; −∞ when muted. The device has no meters after its outputs'
+    /// gain, so this turns a source meter into an output one.
+    public func outputGain(_ i: Int) -> Double {
+        let (volume, mute) = outputSetting(i)
+        return mute || masterMute ? -.infinity : volume + masterVolume
+    }
+
     public func requests() throws -> [Request] {
         try validate()
         let d = device
@@ -272,12 +319,7 @@ public struct ScarlettState: Equatable, Sendable {
         r.append(.s16(unit: Unit.outputGain, control: 0x01, channel: 0, masterMute ? 1 : 0))
         r.append(.s16(unit: Unit.outputGain, control: 0x02, channel: 0, Self.wire(dB: masterVolume)))
         for (i, o) in outputs.enumerated() {
-            var volume = o.volume
-            var mute = o.mute
-            if monitor.outputs.contains(i) {
-                volume = monitor.level - (monitor.dim ? Self.dimAmount : 0)
-                mute = mute || monitor.mute || (i % 2 == 0 ? monitor.muteLeft : monitor.muteRight)
-            }
+            let (volume, mute) = outputSetting(i)
             let ch = UInt8(i + 1)
             r.append(.s16(unit: Unit.outputGain, control: 0x01, channel: ch, mute ? 1 : 0))
             r.append(.s16(unit: Unit.outputGain, control: 0x02, channel: ch, Self.wire(dB: volume)))

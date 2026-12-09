@@ -259,22 +259,22 @@ private struct ChannelStripView: View {
             HStack(spacing: 2 * zoom) {
                 VerticalFader(dB: model.binding(strip.appending(path: \.level)),
                               tint: audible ? source.tint : .gray)
-                // Post-fader, so the meters show what each channel adds to the mix.
-                SourceMeters(sources: meterSources(linked: linked), gains: meterGains(linked: linked))
-                    .padding(.vertical, VerticalFader.thumbHeight * zoom / 2)  // match the fader track's insets
+                SourceMeters(sources: meterSources(linked: linked))
+                    .faderAligned()
             }
             .frame(maxHeight: .infinity)
 
             // dB readout; the link button sits beside it, inside the strip when it has no
             // partner beside it.
-            HStack(spacing: Self.readoutSpacing * zoom) {
-                Text(formatDB(model.state.stereoMixes![mix].channels[slot].level))
-                    .zoomedFont(.caption, monospacedDigit: true)
+            // Always full size: the widest pair ("−28.4 −12.3") fits beside the link button.
+            HStack(spacing: 0) {
+                DBReadout(text: formatDB(model.state.stereoMixes![mix].channels[slot].level))
                     .foregroundStyle(.secondary)
-                PeakReadout(sources: meterSources(linked: linked), gains: meterGains(linked: linked))
+                PeakReadout(sources: meterSources(linked: linked))
                     .id(mix)  // each mix has its own peak
+                    .padding(.leading, Self.readoutSpacing * zoom)
                 if pairing == .alone {
-                    Spacer(minLength: 0)
+                    Spacer(minLength: 2 * zoom)
                     linkButton(linked: linked)
                 }
             }
@@ -327,12 +327,6 @@ private struct ChannelStripView: View {
         linked ? [model.state.mixer.inputs[slot], model.state.mixer.inputs[slot + 1]] : [model.state.mixer.inputs[slot]]
     }
 
-    private func meterGains(linked: Bool) -> [Double] {
-        (linked ? [slot, slot + 1] : [slot]).map {
-            model.state.stereoMixes![mix].meterGain(slot: $0, linked: model.state.linkedPairs)
-        }
-    }
-
     private func linkButton(linked: Bool) -> some View {
         LinkButton(isOn: Binding(get: { linked }, set: { on in
             withAnimation(.smooth(duration: 0.3)) { model.setLinked(slot / 2, on) }
@@ -379,12 +373,11 @@ private struct MixStripView: View {
             HStack(spacing: 2 * zoom) {
                 VerticalFader(dB: level, tint: model.state.stereoMixes![mix].mute ? .gray : mixColor(mix))
                 SourceMeters(sources: [.mix(l), .mix(r)])
-                    .padding(.vertical, VerticalFader.thumbHeight * zoom / 2)
+                    .faderAligned()
             }
             .frame(maxHeight: .infinity)
             HStack(spacing: ChannelStripView.readoutSpacing * zoom) {
-                Text(formatDB(level.wrappedValue))
-                    .zoomedFont(.caption, monospacedDigit: true)
+                DBReadout(text: formatDB(level.wrappedValue))
                     .foregroundStyle(.secondary)
                 PeakReadout(sources: [.mix(l), .mix(r)])
                     .id(mix)
@@ -661,6 +654,8 @@ struct NotchedStrip: Shape {
 /// The round link button: amber and glowing when the pair is linked.
 struct LinkButton: View {
     @Binding var isOn: Bool
+    /// Clear space round it, for the notched gap between strips.
+    var ring = true
     @Environment(\.zoom) private var zoom
 
     var body: some View {
@@ -674,11 +669,30 @@ struct LinkButton: View {
                 .shadow(color: Color.amber.opacity(isOn ? 0.55 : 0), radius: 3 * zoom)
                 .shadow(color: Color.amber.opacity(isOn ? 0.26 : 0), radius: 6.5 * zoom)
                 // Clear space round it: the strips beside it are notched, so it sits in a gap.
-                .padding(ChannelStripView.linkRing * zoom)
+                .padding((ring ? ChannelStripView.linkRing : 0) * zoom)
                 .contentShape(Circle())
+                .animation(.easeInOut(duration: GlowToggleStyle.fade), value: isOn)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Link")
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
+}
+
+private struct FaderAligned: ViewModifier {
+    @Environment(\.zoom) private var zoom
+
+    func body(content: Content) -> some View {
+        // The fader's track runs from half a thumb below its top to half a thumb above its
+        // bottom; inset the meter bars to the same span, so the fader's marks read on them.
+        let half = VerticalFader.thumbHeight / 2
+        content
+            .padding(.top, (half - SourceMeters.barInsetTop) * zoom)
+            .padding(.bottom, (half - SourceMeters.barInsetBottom) * zoom)
+    }
+}
+
+extension View {
+    /// Lines a `SourceMeters` group's bars up with the fader beside it.
+    func faderAligned() -> some View { modifier(FaderAligned()) }
 }

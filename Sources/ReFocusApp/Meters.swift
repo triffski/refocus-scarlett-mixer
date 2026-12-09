@@ -58,8 +58,34 @@ struct PeakHold {
     }
 }
 
-/// Vertical peak meter, −60...0 dBFS, green to yellow to red like Focusrite Control 2's,
-/// with a held-peak line and a clip light on top.
+/// The meters' colour zones, in dBFS: green to −6, hot (yellow) to −3, then red, close to
+/// clipping. Neighbouring zones blend over a dB or two.
+enum MeterZones {
+    /// The monitor buttons' green at full brightness: more saturated than the system green.
+    static let good = Color(hue: 0.33, saturation: 0.85, brightness: 1)
+    static let hot = Color.yellow
+    static let clipping = Color.red
+
+    /// Gradient stops along a meter, with `position` placing a level on it (0 bottom, 1 top).
+    static func gradient(position at: (Double) -> Double) -> Gradient {
+        Gradient(stops: [
+            .init(color: good, location: 0),
+            .init(color: good, location: at(-6.5)),
+            .init(color: hot, location: at(-5.5)),
+            .init(color: hot, location: at(-3.5)),
+            .init(color: clipping, location: at(-2.5)),
+            .init(color: clipping, location: 1),
+        ])
+    }
+
+    /// The zone colour at a level, for peak lines and readouts.
+    static func color(_ dB: Double) -> Color {
+        dB > -3 ? clipping : dB > -6 ? hot : good
+    }
+}
+
+/// Vertical peak meter on the faders' scale (`LevelScale`, so the fader's marks read on it
+/// too), coloured by `MeterZones`, with a held-peak line and a clip light on top.
 struct LevelMeter: View {
     let level: Double?    // linear 0...1; nil when the device has no meter for this source
     let tick: Int         // advances the peak hold once per meter poll
@@ -69,11 +95,12 @@ struct LevelMeter: View {
     @Environment(\.zoom) private var zoom
     private var peak: Double? { hold.dB.isFinite ? hold.dB : nil }
 
-    private static let floor = -60.0
-    private static let clipHeight = 5.0
+    private static let floor = LevelScale.range.lowerBound
+    static let clipHeight = 5.0
+    static let clipGap = 2.0
 
     var body: some View {
-        VStack(spacing: 2 * zoom) {
+        VStack(spacing: Self.clipGap * zoom) {
             RoundedRectangle(cornerRadius: 1.5 * zoom)
                 .fill(clipped ? Color.red : Color.black.opacity(0.35))
                 .frame(height: Self.clipHeight * zoom)
@@ -83,13 +110,15 @@ struct LevelMeter: View {
                 let h = geo.size.height
                 ZStack(alignment: .bottom) {
                     Capsule().fill(.black.opacity(0.35))
-                    LinearGradient(colors: [.green, .green, .yellow, .red], startPoint: .bottom, endPoint: .top)
+                    let bar = LinearGradient(gradient: MeterZones.gradient(position: LevelScale.position), startPoint: .bottom, endPoint: .top)
                         .frame(height: h)
                         .mask(alignment: .bottom) { Rectangle().frame(height: h * fraction(level.map(Meters.dBFS))) }
                         .clipShape(Capsule())
-                        .compositingGroup()
-                        .shadow(color: .green.opacity(0.9), radius: 3 * zoom)  // glow, as in Control 2
-                        .shadow(color: .green.opacity(0.55), radius: 7 * zoom)
+                    // Glow, as in Control 2: blurred copies of the bar, so it takes the bar's
+                    // colour at each height.
+                    bar.blur(radius: 7 * zoom).opacity(0.55)
+                    bar.blur(radius: 3 * zoom).opacity(0.9)
+                    bar
                     if let peak, peak > Self.floor {
                         Rectangle()
                             .fill(Self.peakColor(peak))
@@ -106,39 +135,36 @@ struct LevelMeter: View {
         .onChange(of: tick) { hold.update(level.map(Meters.dBFS) ?? -.infinity) }
     }
 
-    private func fraction(_ dB: Double?) -> Double {
-        guard let dB, dB.isFinite else { return 0 }
-        return min(max((dB - Self.floor) / -Self.floor, 0), 1)
-    }
+    private func fraction(_ dB: Double?) -> Double { dB.map(LevelScale.position) ?? 0 }
 
-    static func peakColor(_ dB: Double) -> Color {
-        dB > -3 ? .red : dB > -12 ? .yellow : .green
-    }
+    static func peakColor(_ dB: Double) -> Color { MeterZones.color(dB) }
 }
 
 /// Meters for one or two sources, reading the shared store. Clicking clears their clip lights.
 struct SourceMeters: View {
     @Environment(MixerModel.self) private var model
     let sources: [Source]
-    /// Post-fader offset in dB per source (−∞ = silent); nil shows the incoming level.
-    /// Clip lights always reflect the incoming signal, where clipping happens.
-    var gains: [Double]? = nil
     @Environment(\.zoom) private var zoom
 
     static let width = 14.0
+    /// From the group's top and bottom edges to the meter bars' (outline padding, plus the
+    /// clip light at the top): to line the bars up with a fader's track.
+    static let barInsetTop = padding + LevelMeter.clipHeight + LevelMeter.clipGap
+    static let barInsetBottom = padding
+    private static let padding = 2.0
 
     var body: some View {
         let store = model.meters
         // Mono and stereo groups are the same width, in one thin outline.
         HStack(spacing: 1.5 * zoom) {
-            ForEach(Array(sources.enumerated()), id: \.offset) { i, s in
-                let g = gains.map { $0.indices.contains(i) ? $0[i] : 0 } ?? 0
-                LevelMeter(level: store.values?.level(of: s, on: model.device).map { $0 * pow(10, g / 20) },
+            // The incoming level, before the fader, as MixControl's meters.
+            ForEach(Array(sources.enumerated()), id: \.offset) { _, s in
+                LevelMeter(level: store.values?.level(of: s, on: model.device),
                            tick: store.tick,
                            clipped: store.clipped.contains(s))
             }
         }
-        .padding(2 * zoom)
+        .padding(Self.padding * zoom)
         .frame(width: Self.width * zoom)
         .overlay(RoundedRectangle(cornerRadius: 3 * zoom).strokeBorder(Color.white.opacity(0.14), lineWidth: zoom))
         .contentShape(Rectangle())
@@ -152,23 +178,38 @@ struct SourceMeters: View {
 struct PeakReadout: View {
     @Environment(MixerModel.self) private var model
     let sources: [Source]
-    /// Post-fader offset in dB per source, as for `SourceMeters`.
-    var gains: [Double]? = nil
     @State private var peak = -Double.infinity
 
     var body: some View {
         let store = model.meters
-        Text(formatDB(peak))
-            .zoomedFont(.caption, monospacedDigit: true)
+        DBReadout(text: formatDB(peak))
             .foregroundStyle(peak > -60 ? LevelMeter.peakColor(peak) : .secondary)
             .contentShape(Rectangle())
-            .onTapGesture { peak = -.infinity }
+            // Restart from the current level, so it doesn't flash −∞ until the next reading.
+            .onTapGesture { peak = current ?? -.infinity }
             .onChange(of: store.tick) {
-                let levels = sources.enumerated().compactMap { i, s -> Double? in
-                    let g = gains.map { $0.indices.contains(i) ? $0[i] : 0 } ?? 0
-                    return store.values?.level(of: s, on: model.device).map { Meters.dBFS($0) + g }
-                }
-                if let top = levels.max(), top > peak { peak = top }
+                if let top = current, top > peak { peak = top }
             }
+    }
+
+    private var current: Double? {
+        sources.compactMap { model.meters.values?.level(of: $0, on: model.device).map(Meters.dBFS) }.max()
+    }
+}
+
+/// A dB value in the strips' readout size, always as wide as the widest value ("−00.0") and
+/// right-aligned, so it doesn't shift as the value changes.
+struct DBReadout: View {
+    let text: String
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            Text("−00.0").hidden()
+            Text(text)
+        }
+        // A point under the caption size, so two readouts and the link button share a strip
+        // with room around them.
+        .zoomedFont(size: 9, monospacedDigit: true)
+        .fixedSize()
     }
 }

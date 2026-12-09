@@ -10,8 +10,8 @@ public struct DeviceModel: Hashable, Sendable {
 
     public struct OutputPair: Hashable, Sendable {
         public let left: Int          // output index; right is left + 1
-        public let title: String      // e.g. "Main Outputs"
-        public let note: String?      // e.g. "Headphones 1 carries the same signal."
+        public let title: String      // e.g. "Main Out/Phones 1": what the pair feeds
+        public let note: String?
         public let isAnalog: Bool     // analog line outputs can follow the monitor controls
         public var right: Int { left + 1 }
     }
@@ -77,8 +77,10 @@ public struct DeviceModel: Hashable, Sendable {
     public static let s6i6 = DeviceModel(
         id: .s6i6, productID: 0x8012, tested: true,
         pcmCount: 12, analogCount: 4, spdifCount: 2, adatCount: 0, mixCount: 8, captureCount: 6,
-        outputPairs: pairs([("Main Outputs", "Headphones 1 carries the same signal.", true),
-                            ("Headphones", "Line outputs 3–4. Headphones 2 carries the same signal.", true),
+        // Each headphone jack plays an analog pair (Headphones 1 = outputs 1–2, Headphones 2
+        // = outputs 3–4, both tested), with only its own analog knob.
+        outputPairs: pairs([("Main Out/Phones 1", "Headphones 1 carries the same signal.", true),
+                            ("Line Out 3–4/Phones 2", "Headphones 2 carries the same signal.", true),
                             ("S/PDIF", nil, false)]),
         switches: [.instrument(input: 1), .pad(input: 1), .instrument(input: 2), .pad(input: 2),
                    .highGain(input: 3), .highGain(input: 4)],
@@ -166,7 +168,7 @@ public struct DeviceModel: Hashable, Sendable {
         return Array((hw + (0..<pcmCount).map { Source.pcm($0 + 1) }).prefix(captureCount))
     }
 
-    /// Output names, e.g. "Main Outputs L".
+    /// Output names, e.g. "Main Out/Phones 1 L".
     public func outputName(_ i: Int) -> String {
         let pair = outputPairs[i / 2]
         return "\(pair.title) \(i % 2 == 0 ? "L" : "R")"

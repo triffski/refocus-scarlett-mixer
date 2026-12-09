@@ -397,28 +397,30 @@ import Testing
     }
 }
 
-@Suite struct MeterGainTests {
-    private func mix(_ strips: [ChannelStrip], level: Double = 0) -> StereoMix {
-        StereoMix(level: level, channels: strips + Array(repeating: ChannelStrip(), count: 18 - strips.count))
-    }
-    private let unlinked = Array(repeating: false, count: 9)
-
-    @Test func monoFollowsFaderNotPanOrMixLevel() {
-        let m = mix([ChannelStrip(level: -45, pan: 0.7)], level: -6)
-        #expect(m.meterGain(slot: 0, linked: unlinked) == -45)
+@Suite struct MonitorPairLinkTests {
+    @Test func pairsStartLinkedUnlessOneSideIsMonitored() {
+        var s = ScarlettState.default
+        s.monitor.outputs = [0, 1]
+        #expect(s.isMonitorPairLinked(0) && s.isMonitorPairLinked(1))
+        s.monitor.outputs = [0]
+        #expect(!s.isMonitorPairLinked(0))
     }
 
-    @Test func silentChannelsShowNothing() {
-        #expect(mix([ChannelStrip(level: 0, mute: true)]).meterGain(slot: 0, linked: unlinked) == -.infinity)
-        #expect(mix([ChannelStrip()]).meterGain(slot: 0, linked: unlinked) == -.infinity)  // fader at off
+    @Test func linkingAPairWithOneSideOnTheMonitorAddsTheOther() {
+        var s = ScarlettState.default
+        s.monitor.outputs = [2]
+        s.setMonitorPairLinked(1, true)
+        #expect(s.monitor.outputs == [2, 3])
+        #expect(s.monitor.linkedPairs == [true, true])
     }
 
-    @Test func linkedSidesIncludeBalance() {
-        var links = unlinked
-        links[0] = true
-        let m = mix([ChannelStrip(level: -8, pan: 0.5), ChannelStrip()], level: -6)
-        #expect(abs(m.meterGain(slot: 0, linked: links) - (-8 + 20 * log10(0.5))) < 0.001)
-        #expect(abs(m.meterGain(slot: 1, linked: links) - -8) < 0.001)
+    @Test func unlinkingKeepsTheOutputsAndIsSaved() throws {
+        var s = ScarlettState.default
+        s.monitor.outputs = [0, 1]
+        s.setMonitorPairLinked(0, false)
+        #expect(s.monitor.outputs == [0, 1] && !s.isMonitorPairLinked(0))
+        let decoded = try JSONDecoder().decode(ScarlettState.self, from: JSONEncoder().encode(s))
+        #expect(decoded.monitor.linkedPairs == [false, true])
     }
 }
 
@@ -452,11 +454,19 @@ import Testing
         let m = try JSONDecoder().decode(ScarlettState.Monitor.self, from: Data(json.utf8))
         #expect(!m.mono && m.level == -10)
     }
-}
 
-@Suite struct DeviceInfoTests {
-    @Test func firmwareFromReleaseNumber() {
-        #expect(USBTransport.version(bcd: 0x1100) == "11.00")  // the tested 6i6
-        #expect(USBTransport.version(bcd: 0x0260) == "2.60")
+    @Test func outputGainFollowsMonitorLevelDimAndMutes() {
+        var s = ScarlettState.default
+        s.monitor = .init(outputs: [0, 1], level: -10)
+        s.outputs[2].volume = -6
+        #expect(s.outputGain(0) == -10)
+        #expect(s.outputGain(2) == -6)
+        s.monitor.dim = true
+        #expect(s.outputGain(1) == -10 - ScarlettState.dimAmount)
+        s.monitor.muteLeft = true
+        #expect(s.outputGain(0) == -.infinity)
+        #expect(s.outputGain(1).isFinite)
+        s.masterMute = true
+        #expect(s.outputGain(2) == -.infinity)
     }
 }

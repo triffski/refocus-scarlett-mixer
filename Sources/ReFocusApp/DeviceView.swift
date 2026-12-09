@@ -114,14 +114,25 @@ struct DeviceView: View {
         let inputs = InputSwitch.inputs(on: model.device)
         if !inputs.isEmpty {
             Section("Input Switches") {
+                // Two columns: Instrument, then Pad or High gain (no input has both), so the
+                // checkboxes line up down the list.
+                let columns = Self.switchColumns.filter { kinds in
+                    inputs.contains { n in kinds.contains { InputSwitch.index(of: $0, input: n, on: model.device) != nil } }
+                }
                 ForEach(inputs, id: \.self) { n in
                     LabeledContent("Analogue \(n)") {
                         HStack(spacing: 16) {
-                            ForEach(InputSwitch.Kind.allCases, id: \.self) { kind in
-                                if let i = InputSwitch.index(of: kind, input: n, on: model.device) {
-                                    Toggle(kind.help, isOn: model.binding(\.switches[i]))
-                                        .toggleStyle(.checkbox)
+                            ForEach(columns, id: \.self) { kinds in
+                                Group {
+                                    if let kind = kinds.first(where: { InputSwitch.index(of: $0, input: n, on: model.device) != nil }),
+                                       let i = InputSwitch.index(of: kind, input: n, on: model.device) {
+                                        Toggle(kind.help, isOn: model.binding(\.switches[i]))
+                                            .toggleStyle(.checkbox)
+                                    } else {
+                                        Color.clear.frame(height: 1)
+                                    }
                                 }
+                                .frame(width: Self.switchColumnWidth(kinds), alignment: .leading)
                             }
                         }
                     }
@@ -134,6 +145,15 @@ struct DeviceView: View {
                 .disabled(!model.connected)
             Button("Reset to Default Setup…", role: .destructive) { commands?.resetToDefault() }
         }
+    }
+
+    private static let switchColumns: [[InputSwitch.Kind]] = [[.instrument], [.pad, .highGain]]
+
+    /// Wide enough for the widest checkbox and label in the column, in the body font.
+    private static func switchColumnWidth(_ kinds: [InputSwitch.Kind]) -> Double {
+        let font = NSFont.preferredFont(forTextStyle: .body)
+        let label = kinds.map { ($0.help as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return (label + 24).rounded(.up)
     }
 
     private static func format(_ rate: Double) -> String {

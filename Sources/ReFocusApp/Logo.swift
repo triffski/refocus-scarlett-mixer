@@ -94,3 +94,24 @@ struct LogoView: View {
         return p
     }
 }
+
+extension LogoView {
+    /// The menu bar icon: the app icon's "RE" letters on their own. A template image, so the
+    /// menu bar draws them white on a dark menu bar and black on a light one.
+    static func menuBarIcon(height: Double = 11) -> NSImage {
+        let letters = re.boundingRect
+        let k = height / letters.height
+        let image = NSImage(size: CGSize(width: (letters.width * k).rounded(.up), height: height),
+                            flipped: true) { _ in
+            guard let cg = NSGraphicsContext.current?.cgContext else { return false }
+            cg.scaleBy(x: k, y: k)
+            cg.translateBy(x: -letters.minX, y: -letters.minY)
+            cg.addPath(re.cgPath)
+            cg.fillPath()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "ReFocus"
+        return image
+    }
+}

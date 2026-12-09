@@ -10,7 +10,7 @@ struct RoutingView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20 * zoom) {
-                // Analog output pairs side by side (Main Outputs, then Headphones to its
+                // Analog output pairs side by side (main outputs, then the second pair to its
                 // right), falling back to one column when the window is narrow.
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.columnWidth * zoom), spacing: 20 * zoom, alignment: .top)],
                           alignment: .leading, spacing: 20 * zoom) {
@@ -150,6 +150,6 @@ private struct LevelRow: View {
     private var sliderValue: Binding<Double> {
         Binding(
             get: { dB < -60 ? -61 : dB },
-            set: { dB = $0 < -60 ? ScarlettState.gainRange.lowerBound : $0.rounded() })
+            set: { dB = $0 < -60 ? ScarlettState.gainRange.lowerBound : snapDB($0) })
     }
 }
