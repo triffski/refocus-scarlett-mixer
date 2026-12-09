@@ -7,7 +7,8 @@ import SwiftUI
 ///     REFOCUS_SNAPSHOT=/tmp/shots REFOCUS_SNAPSHOT_SIZES=820x560,1180x760 \
 ///       "build/ReFocus.app/Contents/MacOS/ReFocus"
 ///
-/// Writes `<page>-<w>x<h>.png` for every page and size.
+/// Writes `<page>-<w>x<h>.png` for every page and size. With REFOCUS_SNAPSHOT_DEMO=1 the app
+/// shows as connected, with made-up meter levels.
 @MainActor
 enum Snapshot {
     static var directory: URL? {
@@ -45,6 +46,7 @@ enum Snapshot {
             }
         Task { @MainActor in
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            if ProcessInfo.processInfo.environment["REFOCUS_SNAPSHOT_DEMO"] != nil { model.showDemo() }
             try? await Task.sleep(for: .seconds(1))
             guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }) else {
                 exit(1)

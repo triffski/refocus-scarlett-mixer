@@ -44,6 +44,24 @@ final class MixerModel {
         }
     }
 
+    /// Snapshot runs with REFOCUS_SNAPSHOT_DEMO set: shown as connected at 48 kHz, with
+    /// made-up meter levels, for pictures of the app in use. No serial number is shown.
+    func showDemo() {
+        guard Snapshot.directory != nil else { return }
+        connected = true
+        status = DeviceStatus(locked: true, sampleRate: 48000)
+        info = DeviceInfo(firmware: "1100", serial: nil)
+        func dB(_ v: Double) -> Double { pow(10, v / 20) }
+        // Guitar and bass playing along with music from the Mac on Playback 1–2.
+        var inputs = Array(repeating: 0.0, count: device.analogCount + device.spdifCount + device.adatCount)
+        inputs[0] = dB(-15); inputs[1] = dB(-11)
+        var playback = Array(repeating: 0.0, count: device.pcmCount)
+        playback[0] = dB(-8); playback[1] = dB(-9.5)
+        var mixes = Array(repeating: 0.0, count: device.mixCount)
+        mixes[0] = dB(-6.5); mixes[1] = dB(-7.5)
+        meters.ingest(Meters(inputs: inputs, mixes: mixes, playback: playback), device: device)
+    }
+
     /// A binding into the state that writes through to the device.
     func binding<T>(_ keyPath: WritableKeyPath<ScarlettState, T>) -> Binding<T> {
         Binding(
