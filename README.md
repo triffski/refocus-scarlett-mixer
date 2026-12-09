@@ -6,7 +6,7 @@ The goal is to make the functionality of MixControl available in modern versions
 <br>
 
 
-![The ReFocus mixer](docs/screenshots/90-demo-meters/mixer-1400x800.png)
+![The ReFocus mixer](docs/screenshots/92-demo-meters-even/mixer-1400x800.png)
 
 | Model | Status |
 |---|---|

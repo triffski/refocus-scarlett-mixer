@@ -155,8 +155,10 @@ struct SourceMeters: View {
 
     var body: some View {
         let store = model.meters
-        // Mono and stereo groups are the same width, in one thin outline.
-        HStack(spacing: 1.5 * zoom) {
+        // Mono and stereo groups are the same width, in one thin outline. The gap leaves each
+        // stereo bar a whole number of points (14 − 2×2 padding − 2 gap = 2 × 4), so left and
+        // right draw alike instead of falling on half pixels.
+        HStack(spacing: 2 * zoom) {
             // The incoming level, before the fader, as MixControl's meters.
             ForEach(Array(sources.enumerated()), id: \.offset) { _, s in
                 LevelMeter(level: store.values?.level(of: s, on: model.device),
