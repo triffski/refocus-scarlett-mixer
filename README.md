@@ -6,7 +6,7 @@ The goal is to make the functionality of MixControl available in modern versions
 <br>
 
 
-![The ReFocus mixer](docs/screenshots/62-monitor-divider-slides/mixer-1400x800.png)
+![The ReFocus mixer](docs/screenshots/89-output-pair-names/mixer-1400x800.png)
 
 | Model | Status |
 |---|---|
@@ -22,13 +22,14 @@ Later Scarletts (2nd Gen onwards) use a different protocol and won't work.
 - Live meters with peak hold and clip lights
 - Routing of every output and every channel recorded by the computer, with DAW Tracking and
   Direct Monitoring presets
-- Monitor section: level, dim, mute, left/right mute and mono on the outputs you choose, with presets
+- Monitor section: level, dim, mute, left/right mute and mono on the output pairs you choose,
+  or on single outputs with a pair unlinked, and presets
 - Input switches (INST, PAD, HI GAIN) on the mixer strips
 - Sample rate and clock source
 - Presets saved as files, and the setup saved to the interface itself
 - Zoom from 75% to 150%
-- A menu bar panel with monitor controls, output levels and meters, which can replace
-  the Dock icon
+- A menu bar panel with the monitor controls and each output pair's level, mute and meter,
+  which can replace the Dock icon
 - Opens at login if you like, and tells you when a new version is out
 - Firmware version and serial number of the connected interface
 - Asks before replacing the setup on an interface it hasn't set up before
